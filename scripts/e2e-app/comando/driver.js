@@ -172,6 +172,61 @@ try{
       const r3=await cmdAgFerramenta({ tool:'agir', args:{ acao:'pr_de_branch', tarefas:['zz-901'] } });
       await ok('pr de branch: sem destino volta pra IA, sem cartão', /NADA foi feito/.test(r3) && /campo alvo/.test(r3) && !CMDAG.espera, String(r3).slice(0,120));
     } finally { clearInterval(vigia); CMDAG.on=eraOn; CMDAG.espera=null; { const i=state.tasks.indexOf(enc); if(i>=0) state.tasks.splice(i,1); } cmdPaint(true); } }
+  // ═══ ANEXOS no chat do Comando (02/12): clipe, colar e arrastar; o agente recebe o arquivo na pasta dele; tarefa nova nasce com o anexo
+  { const q=document.getElementById('cmdQ'), pendEl=()=>document.getElementById('cmdPend');
+    await ok('anexos: o chat tem o clipe e a fila de anexos', !!document.getElementById('cmdAtt') && !!pendEl() && getComputedStyle(pendEl()).display==='none');
+    // um PNG de verdade (1×1 vermelho) e um texto, "colados" pelo mesmo evento do ⌘V
+    const b64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', bin=atob(b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    const png=new File([u8], 'print-do-bug.png', { type:'image/png' }), txt=new File(['erro: frete nulo na linha 42 do calculo'], 'log-do-frete.txt', { type:'text/plain' });
+    const cola=async(files)=>{ const dt=new DataTransfer(); files.forEach(f=>dt.items.add(f)); const n0=CMD.pend.length; q.onpaste({ clipboardData:dt, preventDefault(){ } }); await until(()=>CMD.pend.length>=n0+files.length, 15000); };
+    await cola([png]); await sleep(200);
+    await ok('anexos: colar um print põe ele na fila, com miniatura', CMD.pend.length===1 && CMD.pend[0].kind==='image' && !!pendEl().querySelector('.attchip img') && getComputedStyle(pendEl()).display!=='none', 'fila='+CMD.pend.length+' · '+(CMD.pend[0]&&CMD.pend[0].name));
+    await cola([png]); await sleep(200); await ok('anexos: o mesmo arquivo de novo não entra duas vezes', CMD.pend.length===1, 'fila='+CMD.pend.length);
+    // arrastar um texto (mesmo caminho do drop)
+    { const dt=new DataTransfer(); dt.items.add(txt); q.ondrop({ dataTransfer:dt, preventDefault(){ } }); await until(()=>CMD.pend.length===2, 15000); }
+    await ok('anexos: arrastar um arquivo de texto entra na fila com o conteúdo', CMD.pend.length===2 && CMD.pend[1].kind==='text' && /frete nulo/.test(CMD.pend[1].text||''), 'fila='+CMD.pend.length);
+    // remover pelo ✕ e pôr de volta
+    pendEl().querySelectorAll('[data-attrm]')[1].click(); await sleep(150); const semTxt=CMD.pend.length===1; { const dt=new DataTransfer(); dt.items.add(txt); q.ondrop({ dataTransfer:dt, preventDefault(){ } }); await until(()=>CMD.pend.length===2, 15000); }
+    await ok('anexos: o ✕ tira da fila', semTxt && CMD.pend.length===2);
+    await sleep(300); await R('SHOT anexos-fila'); await sleep(500);
+    // ocupado: enviar não apaga o texto nem os anexos
+    q.value='texto que não pode sumir'; CMD.busy=true; document.getElementById('cmdForm').requestSubmit(); await sleep(200);
+    await ok('anexos: com a IA ocupada, enviar NÃO apaga o texto nem os anexos', q.value==='texto que não pode sumir' && CMD.pend.length===2, 'texto="'+q.value+'" fila='+CMD.pend.length); CMD.busy=false;
+    // enviar de verdade: a mensagem aparece com os anexos, a fila esvazia, o agente recebe o bloco e o arquivo está na pasta dele
+    q.value='o que tem nesse print?'; const n0=cmdMsgs().length; document.getElementById('cmdForm').requestSubmit();
+    await until(()=>cmdMsgs().length>n0 && !CMD.busy && cmdMsgs().slice(n0).some(m=>m.r==='bot' && /VI-ANEXO/.test(m.text||'')), 40000); await sleep(300);
+    const eu=cmdMsgs().slice(n0).find(m=>m.r==='you'), resp=(cmdMsgs().slice(n0).find(m=>m.r==='bot' && /VI-ANEXO/.test(m.text||''))||{}).text||'';
+    const bolha=[...document.querySelectorAll('#cmdLog .cmdmsg.you')].pop();
+    await ok('anexos: a mensagem enviada mostra os anexos e a fila esvazia', !!eu && (eu.atts||[]).length===2 && CMD.pend.length===0 && getComputedStyle(pendEl()).display==='none' && !!bolha && bolha.querySelectorAll('.attchip').length===2 && q.value==='', 'atts='+(eu&&(eu.atts||[]).length)+' fila='+CMD.pend.length);
+    await ok('anexos: o agente recebe a imagem NA PASTA DELE (arquivo existe, com os bytes) e o texto inteiro no pedido', /anexos\/print-do-bug[^ ]*\.png existe=true bytes=\d\d/.test(resp) && /TEXTO=erro: frete nulo na linha 42/.test(resp) && /pedido=o que tem nesse print\?/.test(resp), resp.slice(0,230));
+    await sleep(200); await R('SHOT anexos-enviado'); await sleep(500);
+    // só anexo, sem texto: também envia
+    await cola([new File([u8], 'outro-print.png', { type:'image/png' })]); const n1=cmdMsgs().length; q.value=''; document.getElementById('cmdForm').requestSubmit();
+    await until(()=>cmdMsgs().length>n1 && !CMD.busy && cmdMsgs().slice(n1).some(m=>m.r==='bot' && /VI-ANEXO/.test(m.text||'')), 40000);
+    await ok('anexos: mandar só o anexo, sem escrever nada, também vai', (cmdMsgs().slice(n1).find(m=>m.r==='you')||{}).text==='Veja o anexo.' && cmdMsgs().slice(n1).some(m=>/outro-print/.test(m.text||'')), JSON.stringify((cmdMsgs().slice(n1).find(m=>m.r==='you')||{}).text));
+    // conversa salva: leve (sem a miniatura), e o que está em memória continua com ela
+    cmdSalvar(); await sleep(700); const salvo=JSON.stringify(cmdAnexosLeves(cmdMsgs().slice(n0))), noDisco=lsGet('cmdchat')||''; /* só as mensagens deste bloco (o webview de teste guarda conversa de rodadas antigas) */
+    { const limpo=salvo.replace(/VI-ANEXO[^"]*/g,''), iImg=limpo.indexOf('data:image'), iTx=limpo.indexOf('frete nulo na linha 42 do calculo');
+      await ok('anexos: a conversa guardada não carrega a miniatura nem o texto do anexo', /print-do-bug/.test(salvo) && /print-do-bug/.test(noDisco) && iImg<0 && iTx<0, 'tamanho='+salvo.length+(iImg>=0?' · miniatura em: '+limpo.slice(Math.max(0,iImg-160),iImg+30):'')+(iTx>=0?' · texto em: '+limpo.slice(Math.max(0,iTx-200),iTx+40):'')); }
+    // tarefa nova nasce com o anexo: o cartão diz, e depois do "sim" o arquivo está nas referências da tarefa
+    { const eraOn=CMDAG.on; CMDAG.on=true; CMD.anexos={ itens:[CMD.anexos.itens.find(a=>a.kind==='text')||eu.atts.find(a=>a.kind==='text')], at:Date.now() };
+      try{ const antes=new Set(state.tasks.map(t=>t.id));
+        const pr=cmdAgFerramenta({ tool:'agir', args:{ acao:'criar_demanda', titulo:'Corrigir frete nulo no cálculo', texto:'O cálculo do frete devolve nulo na linha 42 quando o CEP não tem faixa. Corrigir e cobrir com teste.', requisitos:['CEP sem faixa devolve frete zero, não nulo','Teste cobre o caso do log anexado','Nenhum outro cálculo muda'] } });
+        await until(()=>CMDAG.espera && !CMDAG.espera.done, 8000); await sleep(200); const card=[...document.querySelectorAll('#cmdLog .cmdmsg.bot')].pop().textContent.replace(/\s+/g,' ');
+        await ok('anexos: o cartão de criar tarefa diz qual anexo vai junto', /com 1 anexo: log-do-frete/.test(card), card.slice(0,200)); await R('SHOT anexos-criar-tarefa'); await sleep(400);
+        cmdAgDecide('sim'); const r=String(await Promise.race([pr, new Promise(x=>setTimeout(()=>x('DEMOROU'), 60000))])); await until(()=>state.tasks.some(t=>!antes.has(t.id)), 15000);
+        const nomeAnexo=String(CMD.anexos.itens[0].path||'').split('/').pop(); const nova=state.tasks.find(t=>!antes.has(t.id)); let ref=''; if(nova){ for(const nome of [nomeAnexo]){ try{ const f=await invoke('read_file',{ taskId:nova.id, path:'.cardume/refs/'+nome }); ref=String((f&&f.content)||''); }catch(e){ ref='ERRO '+String((e&&e.message)||e).slice(0,80); } } }
+        await ok('anexos: a tarefa criada nasce com o arquivo nas referências dela', !!nova && /frete nulo na linha 42/.test(ref), 'resultado='+r.slice(0,90)+' · ref='+ref.slice(0,60));
+        // instruir com anexo: pede com_anexos; sem ele não leva; ação que não leva anexo avisa
+        const alvo=cmdRefs().find(x=>x.id==='t9')||cmdRefs()[8], r2=await cmdAgFerramenta({ tool:'agir', args:{ acao:'instruir', tarefas:[alvo.ref], texto:'use este log pra reproduzir', com_anexos:true } });
+        const relNaTarefa='.cardume/refs/'+String(CMD.anexos.itens[0].path||'').split('/').pop(); /* a cópia dentro da tarefa mantém o nome */ let noWt=''; try{ const f=await invoke('read_file',{ taskId:alvo.id, path:relNaTarefa }); noWt=String((f&&f.content)||''); }catch(e){ noWt='ERRO '+String((e&&e.message)||e).slice(0,80); }
+        window.__e2eMexidas=new Set([nova&&nova.id, alvo.id]); // estas duas seguem mudando de estado sozinhas (a IA de mentira trabalha): a varredura não as conta
+        await ok('anexos: instruir com com_anexos leva o arquivo pra dentro da tarefa', /Instrução enviada/.test(r2) && !!relNaTarefa && /frete nulo na linha 42/.test(noWt) && !/conteúdo integral|frete nulo/.test((cmdMsgs().filter(m=>m.k==='pergunta'&&m.id===alvo.id).pop()||{}).q||'x frete nulo') && /com 1 anexo: log-do-frete/.test((cmdMsgs().filter(m=>m.k==='pergunta'&&m.id===alvo.id).pop()||{}).q||''), r2.slice(0,90)+' · '+relNaTarefa+' · na tarefa='+noWt.slice(0,50));
+        const r3=await cmdAgFerramenta({ tool:'agir', args:{ acao:'parar', tarefas:[alvo.ref], com_anexos:true } });
+        await ok('anexos: ação que não leva anexo avisa em vez de ignorar', /NADA foi feito/.test(r3) && /não leva anexo/.test(r3), r3.slice(0,120));
+        CMD.anexos={ itens:CMD.anexos.itens, at:Date.now()-16*60000 }; const r4=await cmdAgFerramenta({ tool:'agir', args:{ acao:'instruir', tarefas:[alvo.ref], texto:'de novo', com_anexos:true } });
+        await ok('anexos: depois de 15 minutos o anexo antigo não vai junto sozinho', /NADA foi feito/.test(r4) && /não anexou nada/.test(r4), r4.slice(0,120));
+      } finally { CMDAG.on=eraOn; CMDAG.espera=null; CMD.anexos=null; CMD.sel=null; cmdPaint(true); } } }
   // chamada torta de "agir" (caso real de 26/11): volta pra IA e a pessoa NÃO vê cartão de confirmação
   { const n0=cmdMsgs().length; const r=await cmdAgFerramenta({ tool:'agir', args:{ acao:'epico_acao', alvo:'' } });
     await ok('agente: ação sem os campos volta pra IA sem mostrar cartão', /NADA foi feito/.test(r) && cmdMsgs().length===n0 && !CMDAG.espera, String(r).slice(0,120)+' · msgs '+n0+'→'+cmdMsgs().length);
@@ -191,13 +246,14 @@ try{
     const enc={ id:'zz-902', title:'Tarefa de teste já integrada', status:'merged', flag:'closed', branch:'fix/zz-902-ajuste' }, poe=()=>{ if(!state.tasks.includes(enc)) state.tasks.push(enc); }; poe();
     const boa=cmdRefs().find(r=>r.id==='t7')||cmdRefs()[5], eraOn=CMDAG.on; CMDAG.on=true; let cartao='';
     const vigia=setInterval(()=>{ poe(); const m=CMDAG.espera; if(m && !m.done){ const els=[...document.querySelectorAll('#cmdLog .cmdmsg.bot')]; cartao=(els.length?els[els.length-1].textContent:'cartão').replace(/\s+/g,' ').slice(0,160); cmdAgDecide('não'); } }, 80);
-    const sig=()=>JSON.stringify(state.tasks.filter(t=>t!==enc).map(t=>[t.id,t.status,t.flag||''])), NEG=/n[aã]o achei|NADA foi feito|Diga |encerrada|n[aã]o existe|n[aã]o est[aá]|N[aã]o consegui|[Qq]ual |n[aã]o conhe|nenhum|Nenhum|n[aã]o tem|precisa|Procurei|n[aã]o combinou|RECUSOU|Use buscar|faltou|n[aã]o deu|N[ÃA]O deu|Isso é leitura|n[aã]o abr|sem /;
+    const sig=()=>JSON.stringify(state.tasks.filter(t=>t!==enc && !(window.__e2eMexidas&&window.__e2eMexidas.has(t.id))).map(t=>[t.id,t.status,t.flag||''])), NEG=/n[aã]o achei|NADA foi feito|Diga |encerrada|n[aã]o existe|n[aã]o est[aá]|N[aã]o consegui|[Qq]ual |n[aã]o conhe|nenhum|Nenhum|n[aã]o tem|precisa|Procurei|n[aã]o combinou|RECUSOU|Use buscar|faltou|n[aã]o deu|N[ÃA]O deu|Isso é leitura|n[aã]o abr|sem /;
     const RUIM=/\[Comando mostrou|^Feito \(sem mensagem\)|undefined|\[object|NaN|Deu erro ao executar|^DEMOROU|carregando…|lendo o que/;
     const BOM={ comecar_issue:{ alvo:'LW-303' }, issue:{ alvo:'LW-303' }, mover_issue:{ alvo:'LW-303', texto:'Em andamento' }, atribuir_issue:{ alvo:'LW-303', texto:'ana lima' }, comentar_issue:{ alvo:'LW-303', texto:'comentário de teste' }, mandar_time:{ alvo:'LW-303' },
       abrir_pr:{ alvo:'homol' }, pr_de_branch:{ alvo:'homol' }, liberar_teto:{ alvo:'5', texto:'teste' }, epico:{ alvo:'x' }, epico_acao:{ alvo:'x', texto:'comecar' }, apagar_memoria:{ alvo:'PR passa por homol' }, memoria:{ alvo:'homol' },
       ligar_skill:{ alvo:'x' }, desligar_skill:{ alvo:'x' }, vincular_epico:{ alvo:'x' }, desvincular_epico:{ alvo:'x' }, passar_cartao:{ alvo:'LW-303', texto:'ana lima' }, devolver_cartao:{ alvo:'LW-303', texto:'teste' }, aceitar_aprendizado:{ alvo:'1' }, descartar_aprendizado:{ alvo:'1' }, responder:{ alvo:'1' } };
     const VAR={ vazio:()=>({}), codigo:()=>({ tarefas:['ZZ-99999'], alvo:'ZZ-99999' }), descricao:()=>({ tarefas:['unicórnio roxo voador'], alvo:'unicórnio roxo voador' }), encerrada:()=>({ tarefas:['zz-902'] }),
       boa:(a)=>Object.assign({ tarefas:[boa.ref], texto:'texto de teste da varredura', titulo:'Título de teste da varredura', requisitos:['um critério verificável de teste'] }, BOM[a]||{}) };
+    { let ult=sig(), parado=Date.now(); const t0=Date.now(); while(Date.now()-parado<5000 && Date.now()-t0<90000){ await sleep(400); const a=sig(); if(a!==ult){ ult=a; parado=Date.now(); } } await R('varredura: estado parado depois de '+Math.round((Date.now()-t0)/1000)+' s'); }
     let n=0, flags=0; const t00=Date.now();
     for(const v of Object.keys(VAR)){ for(const acao of ACS){ const antes=sig(), n0=cmdMsgs().length, t0=Date.now(); cartao=''; n++;
         let r=''; try{ r=String(await Promise.race([cmdAgFerramenta({ tool:'agir', args:Object.assign({ acao }, VAR[v](acao)) }), new Promise(x=>setTimeout(()=>x('DEMOROU mais de 45 s'), 45000))])); }catch(e){ r='EXCEÇÃO '+String((e&&e.message)||e); }
@@ -225,6 +281,6 @@ try{
         if(f) ruins.push(o+'['+v+']'); await R('VR '+(f?'⚑ '+f:'')+o+' ['+v+'] → '+r.replace(/\n/g,' ⏎ ').slice(0,170)); cmdMsgs().splice(n0); CMD.sel=null; CMD.view=''; } }
     clearInterval(vigia); { const i=state.tasks.indexOf(enc); if(i>=0) state.tasks.splice(i,1); } cmdPaint(true);
     await ok('varredura do ver em alvo ruim: '+n+' leituras sem nenhum alerta', !ruins.length, ruins.join(', ')||'nenhum'); }
-}catch(e){ await R('ERRO roteiro '+String((e&&e.stack)||e).slice(0,400)); }
+}catch(e){ await R('ERRO roteiro '+String((e&&e.message)||e).slice(0,200)+' · '+String((e&&e.stack)||'').replace(/\n/g,' ← ').slice(0,300)); } // no WebKit a pilha não traz a mensagem
 await R('FIM');
 })();

@@ -158,7 +158,7 @@ test('caso real 12/11 (2): conversa não é comando; "para" não é parar; o que
   // vindas da IA: instrução, pergunta ao agente, continuar, subir ambiente e começar issue pedem confirmação; ler não
   for (const it of [{ k:'instruir' }, { k:'perguntar' }, { k:'continuar' }, { k:'ambiente', on:true }, { k:'issue', go:true }]) assert.equal(C.cmdPrecisaOk(it), true, it.k);
   for (const it of [{ k:'status' }, { k:'tarefa' }, { k:'provas' }, { k:'feito' }, { k:'link' }, { k:'issue', go:false }, { k:'ambiente', on:false }]) assert.equal(C.cmdPrecisaOk(it), false, it.k);
-  assert.ok(/if\(chip\)\{ const it=cmdResolve\(text\)/.test(JS) && !/if\(cmdDireto\(text\)\)\{ const it=cmdResolve/.test(JS) && /return cmdPlanejar\(text\)/.test(JS), 'texto digitado nunca é adivinhado por palavra: só o botão de sugestão responde na hora');
+  assert.ok(/if\(chip\)\{ const it=cmdResolve\(text\)/.test(JS) && !/if\(cmdDireto\(text\)\)\{ const it=cmdResolve/.test(JS) && /return cmdPlanejar\(text[,)]/.test(JS), 'texto digitado nunca é adivinhado por palavra: só o botão de sugestão responde na hora');
   const s = C.cmdSnapshot([{ code:'LW-97', title:'Prévia', st:'rodando', criada:'hoje 10:12', mexida:'há 5 min', foco:true }], 'loja', []);
   assert.match(s, /criada hoje 10:12 · mexida há 5 min/); assert.match(s, /\[EM FOCO\]/); assert.match(s, /pergunte qual em vez de escolher/);
 });

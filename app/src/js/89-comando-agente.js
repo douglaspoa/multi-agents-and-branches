@@ -49,6 +49,7 @@ COMO VOCÊ TRABALHA
 - VOCÊ SÓ FEZ O QUE A FERRAMENTA CONFIRMOU. Se o resultado de "agir" for erro, "ação desconhecida", "não achei" ou "não deu", a ação NÃO aconteceu: corrija e tente de novo (com o nome certo da ação, que o próprio erro mostra) ou diga à pessoa que não conseguiu e por quê. Nunca responda "feito", "anotado", "enviado" sem um resultado de sucesso na mão.
 - LINK: quando ela pedir o link/endereço de algo (PR, issue, branch), use ver "links" de cada tarefa e ESCREVA o endereço completo na resposta, como link markdown [PR #12](https://…). Nunca responda "o cartão já apareceu" no lugar do link, e nunca invente endereço: se a ferramenta não devolveu, diga que não tem.
 - PR DE TAREFA ENCERRADA: "abre o PR da X pra homol" com a X já encerrada/integrada → agir "pr_de_branch" (tarefas = X; alvo = o destino; texto = o nome da branch só se ela citou uma branch diferente da branch da tarefa — ex.: uma branch de correção aberta depois). Não diga que "não dá" nem empurre uma demanda nova pra isso. abrir_pr continua sendo o caminho da tarefa ABERTA (ele roda a verificação antes).
+- ANEXOS: quando a mensagem traz [ANEXOS DA PESSOA NESTA MENSAGEM], a pessoa te mandou print, PDF ou arquivo. Texto já vem inteiro; IMAGEM e PDF você ABRE com a ferramenta Read no caminho indicado ANTES de responder — nunca descreva nem suponha um anexo que não abriu. Diga o que viu nele e faça o que ela pediu com isso. Ao criar tarefa (criar_demanda) os anexos vão junto sozinhos, como referência pro agente. Pra mandar o anexo ao agente de uma tarefa (instruir, responder, pedir_alteracao), marque com_anexos = true. A ferramenta Read só serve pra esses anexos.
 - ABRIR PRA ELA VER: quando ela pede pra ABRIR ou VER o código que a tarefa editou, use agir "abrir_codigo" (tarefas = a tarefa; alvo = nome ou pedaço do caminho, se ela disse qual). Pra imagem, print, prova, PDF, vídeo ou documento entregue, use agir "abrir_entrega" (alvo = nome do arquivo, ou "imagens"/"pdf"/"vídeo"). Pro app rodando, "abrir_ambiente"; pro celular, "abrir_simulador". Tudo abre numa aba do próprio Starfork (a tela muda pra ela) — diga o que abriu em uma frase. Se a ferramenta devolver uma lista perguntando qual, pergunte a ela.
 - Use os nomes das ações EXATAMENTE como estão na lista da ferramenta "agir" (ex.: anotar_memoria, ligar_skill, abrir_pr, mover_issue) — não invente variações.
 - RESPONDER x INSTRUIR: se a tarefa tem PERGUNTA ABERTA esperando a pessoa e o que ela disse responde a essa pergunta, use agir "responder" (texto = a resposta; com várias perguntas abertas, alvo = o número da pergunta que ela respondeu — uma chamada por pergunta). "instruir" é só pra mandar algo novo ao executor.
@@ -73,6 +74,7 @@ function cmdAgentePasso(a){ a=a||{}; const arr=x=>(Array.isArray(x)?x:(x?[x]:[])
   const p={ acao:(x=>CMD_AG_APELIDO[x]||x)(String(a.acao||'').trim().toLowerCase()), tarefas:arr(a.tarefas), texto:String(a.texto||'').trim(), alvo:String(a.alvo||'').trim() };
   // "responder": alvo é o NÚMERO da pergunta. Se a IA pôs o código da tarefa em alvo, ele vai pro lugar certo.
   if(p.acao==='responder' && !p.tarefas.length && p.alvo && !/^\d{1,2}$/.test(p.alvo)){ p.tarefas=[p.alvo]; p.alvo=''; }
+  if(a.com_anexos===true || a.com_anexos==='true') p.comAnexos=true;
   if(a.titulo) p.titulo=String(a.titulo).replace(/\s+/g,' ').trim().slice(0,90); const rq=arr(a.requisitos).map(x=>x.replace(/\s+/g,' ')).filter(x=>x.length>3).slice(0,12); if(rq.length || p.acao==='criar_demanda' || p.acao==='criar_issue') p.requisitos=rq;
   return p; }
 /** "sim"/"não" dito ou digitado enquanto um cartão de confirmação espera. Puro. → 'sim' | 'nao' | '' */
@@ -179,6 +181,12 @@ async function cmdAgFerramenta(req){ const a=req.args||{}, t=req.tool;
         return 'NADA foi feito: '+linhas.join('; ')+'. Diga isso à pessoa como está; NÃO troque por outra tarefa parecida. Se ela quer um PR da branch dessa tarefa pra outro destino (ex.: levar pra homol), a ação é pr_de_branch, que vale pra tarefa encerrada. Pra trabalho NOVO a partir dela, proponha criar_demanda com a encerrada como origem.'; }
       cmdAgAtividade((CMD_ACAO_TX[p.acao]||p.acao)+(p.alvos.length?' '+p.alvos.map(x=>x.code||x.ref).join(', '):p.alvo?' '+p.alvo:'')+'…');
       { const f=cmdAgFalta(p, p.alvos.length || (CMD_SEM_TAREFA.has(p.acao)?(p.tarefas||[]).length:0), CMD_ACOES[p.acao]); if(f) return f; }
+      // ANEXOS: tarefa nova nasce com o que a pessoa anexou; instrução/resposta/pedido de alteração levam quando a IA pede (com_anexos)
+      if(typeof cmdAnexosVigentes==='function'){ const AT=cmdAnexosVigentes();
+        if(p.acao==='criar_demanda'){ if(AT.length) p.anexos=AT; }
+        else if(p.comAnexos){ if(!AT.length) return 'NADA foi feito: você marcou com_anexos, mas a pessoa não anexou nada nesta conversa (ou já faz mais de 15 minutos). Peça o anexo ou chame sem com_anexos.';
+          if(!CMD_ANEXO_ACAO_TAREFA.includes(p.acao)) return 'NADA foi feito: a ação “'+p.acao+'” não leva anexo. Anexo vai junto em: criar_demanda (sempre), '+CMD_ANEXO_ACAO_TAREFA.join(', ')+' (com_anexos = true). Pra issue do painel, descreva no texto o que o anexo mostra.';
+          p.anexos=AT; } }
       // ação que mexe em TAREFA e veio sem nenhuma: nada roda (antes voltava "Feito (sem mensagem)" e o agente dizia que fez)
       if(!CMD_SEM_TAREFA.has(p.acao) && !p.alvos.length && !(p.tarefas||[]).some(q=>/^(todas|tudo)$/i.test(q))) return 'NADA foi feito: a ação “'+p.acao+'” precisa da tarefa (campo tarefas = o código dela). Use buscar se não souber o código.';
       // issue/cartão/nota que a ação cita tem que EXISTIR antes de qualquer cartão de confirmação
@@ -243,8 +251,9 @@ async function cmdAgente(text){
   const fim=(ok)=>{ CMDAG.on=false; clearInterval(CMDAG.laco); CMDAG.msg=null; if(CMDAG.espera && !CMDAG.espera.done){ CMDAG.espera.done='nao'; } CMDAG.espera=null; CMD.busy=false; CMD.stopping=false; return ok; };
   const t0=Date.now();
   try{
+    const bloco=CMD.turnoBloco||''; CMD.turnoBloco='';
     const chama=(pr, s)=>invoke('comando_agente',{ prompt:pr, system:cmdAgenteSys({ voz:CMDV.on }), acoes:cmdAgenteAcoes(CMD_ACOES), sessionId:s||'', model:aiClaudeModel()||'claude-sonnet-5' });
-    let r; try{ r=await chama(turno, sid); }catch(e){ const msg=String((e&&e.message)||e||''); if(sid && !CMD.stopping && !/AGENTE_STOPPED|AGENTE_SO_CLAUDE/.test(msg)){ lsSet(cmdAgSidKey(), ''); r=await chama(cmdAgenteTurno({ pedido:text, proj:pathBase(cmdRepo()), resumo, foco, achados:cmdAchados(text), antes:cmdMsgs().slice(-12,-2).map(cmdMsgTx).filter(Boolean).map(x=>cmdUma(x).slice(0,300)) }), ''); } else throw e; }
+    let r; try{ r=await chama(turno+bloco, sid); }catch(e){ const msg=String((e&&e.message)||e||''); if(sid && !CMD.stopping && !/AGENTE_STOPPED|AGENTE_SO_CLAUDE/.test(msg)){ lsSet(cmdAgSidKey(), ''); r=await chama(cmdAgenteTurno({ pedido:text, proj:pathBase(cmdRepo()), resumo, foco, achados:cmdAchados(text), antes:cmdMsgs().slice(-12,-2).map(cmdMsgTx).filter(Boolean).map(x=>cmdUma(x).slice(0,300)) })+bloco, ''); } else throw e; }
     if(CMDAG.semFerramentas) throw new Error('AGENTE_SEM_FERRAMENTAS');
     await CMDAG.fila; cmdAgPorUltimo(); if(r && r.sessionId) lsSet(cmdAgSidKey(), r.sessionId);
     m.k='md'; m.state='done'; m.text=String((r&&r.text)||'').trim()||'(sem resposta)'; delete m.agora; delete m.acts; m.ms=Date.now()-t0;

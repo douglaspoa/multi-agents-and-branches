@@ -70,7 +70,7 @@ function cmdThreadDe(id){ const ms=cmdMsgs(); for(let i=ms.length-1;i>=0;i--){ c
  *  até o turno acabar ou ele perguntar algo. Não trava o Comando (dá pra seguir conversando) e não gasta IA. */
 async function cmdAcompanhar(id, texto, antes){
   const t=cmdTask(id); if(!t) return;
-  const ms=cmdMsgs(), m={ r:'bot', k:'pergunta', modo:'instruir', id, q:texto, state:'wait', t0:Date.now(), t1:0, text:'', agora:'', fim:'', acts:[], turns:[{ w:'cmd', tx:texto, ts:Date.now() }] };
+  const ms=cmdMsgs(), m={ r:'bot', k:'pergunta', modo:'instruir', id, q:cmdSemAnexos(texto), state:'wait', t0:Date.now(), t1:0, text:'', agora:'', fim:'', acts:[], turns:[{ w:'cmd', tx:cmdSemAnexos(texto), ts:Date.now() }] };
   CMD.view=''; ms.push(m); cmdPaint(true);
   let visto=-1, parado=0, nSay=0, perguntou=false; const falas=[];
   while(Date.now()-m.t0<1500000 && cmdMsgs().includes(m)){
