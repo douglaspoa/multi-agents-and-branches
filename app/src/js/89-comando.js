@@ -369,7 +369,7 @@ function cmdRepo(){ return (typeof state!=='undefined'&&state.repo)||''; }
 function cmdMsgs(){ if(!CMD.all){ let v=[]; try{ v=cmdRestaura(JSON.parse(lsGet('cmdchat')||'[]')); }catch(_){ v=[]; } CMD.all=v; CMD.spoken=v.length; } return CMD.all; }
 // guarda a conversa (as últimas 120 mensagens) pra ela não sumir quando o app reinicia
 let cmdSaveT=0;
-function cmdSalvar(){ clearTimeout(cmdSaveT); cmdSaveT=setTimeout(()=>{ try{ let ms=cmdMsgs().slice(-120), tx=JSON.stringify(ms); while(tx.length>600000 && ms.length>10){ ms=ms.slice(Math.ceil(ms.length/4)); tx=JSON.stringify(ms); } lsSet('cmdchat', tx); }catch(e){ console.warn('comando: não guardei a conversa', e); } }, 400); } // UMA conversa, mesmo quando um passo troca de projeto
+function cmdSalvar(){ clearTimeout(cmdSaveT); cmdSaveT=setTimeout(()=>{ try{ let ms=cmdMsgs().slice(-120); if(typeof cmdAnexosLeves==='function') ms=cmdAnexosLeves(ms); let tx=JSON.stringify(ms); while(tx.length>600000 && ms.length>10){ ms=ms.slice(Math.ceil(ms.length/4)); tx=JSON.stringify(ms); } lsSet('cmdchat', tx); }catch(e){ console.warn('comando: não guardei a conversa', e); } }, 400); } // UMA conversa, mesmo quando um passo troca de projeto
 function cmdTasks(){ let l=[]; try{ l=flowLiveTasks(); }catch(_){ l=((typeof state!=='undefined'&&state.tasks)||[]).filter(t=>!taskEncerrada(t)); }
   return l.slice().sort((a,b)=>{ const oa=CMD_ORDEM[taskSt(a)]??5, ob=CMD_ORDEM[taskSt(b)]??5; return oa-ob || (b.updatedAt||0)-(a.updatedAt||0); }); }
 function cmdCode(t){ return t.issueCode||(typeof issueCodeOf==='function'&&issueCodeOf(t))||''; }
@@ -541,7 +541,7 @@ async function cmdAskAgent(id, texto, o){
   const pedido=`Pergunta de quem coordena esta tarefa (responda em texto, em português, sem alterar nenhum arquivo): ${texto} — Responda com o estado real: o que está feito, o que falta e o que impede de entregar.`;
   let ok=false; try{ ok=(await tiSend(id, pedido))!==false; }catch(e){ showErr(e, 'Não consegui falar com o agente'); }
   if(!ok) return say('Não consegui mandar a pergunta pro agente desta tarefa.');
-  const m={ r:'bot', k:'pergunta', id, q:texto, state:'wait', t0:Date.now(), t1:0, text:'', agora:'', acts:[], turns:[{ w:'cmd', tx:texto, ts:Date.now() }] };
+  const m={ r:'bot', k:'pergunta', id, q:cmdSemAnexos(texto), state:'wait', t0:Date.now(), t1:0, text:'', agora:'', acts:[], turns:[{ w:'cmd', tx:cmdSemAnexos(texto), ts:Date.now() }] };
   CMD.asking=id; ms.push(m); cmdPaint(true);
   let visto=-1, parado=0, falas=[];
   while(Date.now()-m.t0<240000){
@@ -559,6 +559,11 @@ async function cmdAskAgent(id, texto, o){
   if(!(o&&o.semLeitura)) await cmdPlanejar('', { interno:(m.text?`O agente da ${cmdCode(t)||'tarefa'} respondeu à pergunta «${texto}»:\n«${m.text.slice(0,2500)}»\n`:`O agente da ${cmdCode(t)||'tarefa'} NÃO deu resposta útil à pergunta «${texto}».\n`)
     +'Com isso e com os FATOS da tarefa em foco, diga a conclusão em até 2 frases (com os números). Só proponha um passo se a pessoa tinha pedido uma ação. Não use perguntar_agente de novo.', semPerguntar:true });
 }
+/** O que foi mandado ao agente de uma tarefa, pra MOSTRAR no chat e contar pro agente do Comando: o bloco de anexos (com o
+ *  arquivo inteiro dentro) vira "(com 1 anexo: log.txt)". O texto completo já foi pro terminal da tarefa. */
+function cmdSemAnexos(tx){ const src=String(tx||''), m=/\s*\[ANEXOS\]([\s\S]*?)\[\/ANEXOS\]/.exec(src); if(!m) return tx; // vale também pro texto já achatado numa linha só
+  const nomes=[...m[1].matchAll(/(?:^|\s)\d+\. (.+?) \((?:image|pdf|text|file), /g)].map(x=>x[1]);
+  return (src.replace(m[0],'').trim()+' (com '+(nomes.length===1?'1 anexo: '+nomes[0]:(nomes.length||'')+' anexos'+(nomes.length?': '+nomes.join(', '):''))+')').trim(); }
 function cmdPerguntaHtml(m){ const t=cmdTask(m.id), el=cmdDur((m.t1||Date.now())-m.t0), id=escA(m.id), conf=m.modo==='conferir', ins=m.modo==='instruir';
   const st=m.state==='wait'?`<span class="cmdqa-st wait"><span class="pltyping"><i></i><i></i><i></i></span>${conf?'porta-voz lendo':ins?'executor trabalhando':'aguardando'} · ${el}</span>`:m.state==='ok'?`<span class="cmdqa-st ok">${m.fim||'respondeu em '+el}</span>`:`<span class="cmdqa-st to">${m.fim||(conf?'sem resposta':'sem resposta em '+el)}</span>`;
   const direto=`<button type="button" class="btn sm quiet" data-cmddo="perguntar-direto" data-id="${id}" title="Escreve a pergunta no terminal do executor. Se ele estiver trabalhando, ela entra na fila dele.">Perguntar direto ao executor</button>`;
@@ -809,7 +814,7 @@ function cmdBotHtml(m){
 function cmdLogHtml(){
   const ms=cmdMsgs();
   const oi=`<div class="cmdmsg bot"><span class="cmdav">${IC.starfork||''}</span><div class="cmdbub">${cmdAberturaHtml()}</div></div>`;
-  return oi+ms.map(m=>m.r==='you'?`<div class="cmdmsg you"><div class="cmdbub">${esc(m.text)}</div></div>`
+  return oi+ms.map(m=>m.r==='you'?`<div class="cmdmsg you"><div class="cmdbub">${esc(m.text)}${m.atts&&m.atts.length&&typeof attRowHtml==='function'?attRowHtml(m.atts):''}</div></div>`
     :m.r==='sys'?`<div class="cmdmsg sys">${esc(m.text)}</div>`
     :`<div class="cmdmsg bot"><span class="cmdav">${IC.starfork||''}</span><div class="cmdbub">${cmdBotHtml(m)}</div></div>`).join('')
     // o agente já tem a própria bolha de andamento ("pensando…", "procurando…"): a genérica só entra quando não há a dele (26/11: apareciam duas)
@@ -980,10 +985,15 @@ function cmdMount(){
   pg.innerHTML=`<div class="cmdpg"><section class="cmdchat" aria-label="Comando">
       <div class="cmdlog" id="cmdLog" aria-live="polite"></div>
       <div class="cmdcomp">${typeof cmdHudHtml==='function'?cmdHudHtml():''}<div class="cmdchips">${CMD_CHIPS.map(c=>`<button type="button" class="cmdchip" data-cmdchip="${escA(c)}">${esc(c)}</button>`).join('')}</div>
-        <div class="cmdvozst" id="cmdVozSt" role="status" aria-live="polite" hidden></div><div class="cmdac" id="cmdAc" role="listbox" aria-label="sugestões" hidden></div><form class="cmdbar" id="cmdForm"><textarea class="in" id="cmdQ" rows="1" placeholder="${CMD_PH}" autocomplete="off" spellcheck="false" aria-label="comando"></textarea><select class="in cmdvoz cmdvozfx" id="cmdVozFx" hidden aria-label="tratamento da voz" title="Tratamento aplicado à voz — tudo feito aqui na máquina"></select><select class="in cmdvoz" id="cmdVoz" hidden aria-label="voz que lê as respostas" title="Voz que lê as respostas — as que você baixa em Ajustes do Sistema › Acessibilidade › Conteúdo Falado aparecem aqui"></select><button type="button" class="btn sm cmdmic" id="cmdMic" aria-pressed="false"></button><button type="button" class="btn sm" id="cmdStop" style="display:none">${IC.stop||''} parar</button><button class="btn primary sm" id="cmdSend">enviar</button></form></div>
+        <div class="cmdvozst" id="cmdVozSt" role="status" aria-live="polite" hidden></div><div class="cmdac" id="cmdAc" role="listbox" aria-label="sugestões" hidden></div><div class="attrow cmdpend" id="cmdPend" style="display:none" aria-label="anexos desta mensagem"></div><form class="cmdbar" id="cmdForm"><button type="button" class="btn sm cc-clip cmdclip" id="cmdAtt" title="anexar print, PDF ou arquivo — ou cole (⌘V) / arraste pra cá" aria-label="anexar">${typeof CHAT_CLIP_SVG!=='undefined'?CHAT_CLIP_SVG:'+'}</button><textarea class="in" id="cmdQ" rows="1" placeholder="${CMD_PH}" autocomplete="off" spellcheck="false" aria-label="comando"></textarea><select class="in cmdvoz cmdvozfx" id="cmdVozFx" hidden aria-label="tratamento da voz" title="Tratamento aplicado à voz — tudo feito aqui na máquina"></select><select class="in cmdvoz" id="cmdVoz" hidden aria-label="voz que lê as respostas" title="Voz que lê as respostas — as que você baixa em Ajustes do Sistema › Acessibilidade › Conteúdo Falado aparecem aqui"></select><button type="button" class="btn sm cmdmic" id="cmdMic" aria-pressed="false"></button><button type="button" class="btn sm" id="cmdStop" style="display:none">${IC.stop||''} parar</button><button class="btn primary sm" id="cmdSend">enviar</button></form></div>
     </section><aside class="cmdside" id="cmdSide" aria-label="painel dos agentes"></aside></div>`;
   // a caixa cresce com a mensagem (até ~8 linhas, depois rola): Enter envia, Shift+Enter quebra linha
-  const cmdEnvia=()=>{ const q=$id('cmdQ'); const v=q.value; q.value=''; cmdGrow(); cmdSay(v); };
+  const cmdEnvia=()=>{ const q=$id('cmdQ'), v=q.value, pend=CMD.pend||[], esperaSim=typeof CMDAG!=='undefined' && CMDAG.espera && !CMDAG.espera.done;
+    if(!v.trim() && !pend.length) return;
+    // ocupado: avisa e NÃO apaga o que a pessoa escreveu nem os anexos (antes o texto sumia)
+    if(CMD.busy && !esperaSim){ toast('espere a resposta — ou pare','warn'); return; }
+    const atts=esperaSim?[]:pend.splice(0); q.value=''; cmdGrow(); if(typeof cmdAnexosPaint==='function') cmdAnexosPaint();
+    cmdSay(v.trim()||(atts.length?(atts.length===1?'Veja o anexo.':'Veja os anexos.'):''), undefined, atts); };
   $id('cmdForm').addEventListener('submit', e=>{ e.preventDefault(); cmdEnvia(); });
   { const q=$id('cmdQ'); q.addEventListener('input', ()=>{ cmdGrow(); cmdAcPaint(); }); q.addEventListener('click', cmdAcPaint); q.addEventListener('blur', ()=>setTimeout(()=>{ const b=$id('cmdAc'); if(b && !b.contains(document.activeElement)){ CMDAC.on=false; b.hidden=true; } }, 150));
     q.addEventListener('keydown', e=>{
@@ -992,7 +1002,7 @@ function cmdMount(){
       if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); cmdEnvia(); } });
     $id('cmdAc').addEventListener('mousedown', e=>{ const b=e.target.closest('[data-cmdac]'); if(b){ e.preventDefault(); cmdAcPick(+b.dataset.cmdac); } }); }
   $id('cmdStop').onclick=()=>{ if(typeof CMDAG!=='undefined' && CMDAG.on){ CMD.stopping=true; invoke('comando_agente_stop').catch(()=>{}); if(CMD.asking && CMD.pv) invoke('comando_portavoz_stop').catch(()=>{}); return; } if(CMD.asking && CMD.pv){ invoke('comando_portavoz_stop').catch(()=>{}); return; } if(!CMD.busy) return; CMD.stopping=true; invoke('project_chat_stop').catch(()=>{}); };
-  $id('cmdMic').onclick=cmdVoiceToggle; cmdVoicePaint();
+  $id('cmdMic').onclick=cmdVoiceToggle; cmdVoicePaint(); if(typeof cmdAnexosWire==='function') cmdAnexosWire();
   $id('cmdVozFx').onchange=(e)=>{ lsSet('cmdvozfx', e.target.value||'natural'); if(CMDV.on) cmdSpeak('Esta é a voz que vai ler as respostas.'); };
   $id('cmdVoz').onchange=(e)=>{ lsSet('cmdvoz', e.target.value||''); if(CMDV.on) cmdSpeak('Esta é a voz que vai ler as respostas.'); };
   pg.addEventListener('click', cmdClick);
@@ -1132,7 +1142,7 @@ function cmdIssuesPrompt(){ try{ if(!cmdTrkOn()) return []; const sts=(trk.conne
 function cmdPlanoHtml(m){ const P=m.plan, i=cmdMsgs().indexOf(m);
   const linha=(p, n)=>{ const ts=(p.alvos||[]).map(x=>`<b>${esc(x.code||x.ref)}</b> ${esc(x.title.length>46?x.title.slice(0,45)+'…':x.title)}${x.proj?` <span class="cmdhint">(${esc(x.proj)})</span>`:''}`);
     const falta=(p.faltam||[]).length?`<span class="cmdplan-x">não achei: ${esc(p.faltam.join(', '))}</span>`:'';
-    return `<li><span class="cmdplan-a${CMD_MUTA.has(p.acao)?' m':''}">${esc(CMD_ACAO_TX[p.acao]||p.acao)}${p.alvo?' '+esc(p.alvo):''}${p.acao==='epico_acao'&&p.texto?': '+esc(p.texto):''}${p.acao==='pr_de_branch'?(()=>{ const x=(p.alvos||[])[0], t=x&&cmdAllTasks().find(k=>k.id===x.id), b=String(p.texto||'').trim()||(t&&t.branch)||''; return b?` <span class="cmdhint mono">da branch ${esc(b)}</span>`:''; })():''}</span>${ts.length?`<div class="cmdplan-t">${ts.join('<br>')}</div>`:''}${(p.acao==='instruir'||p.acao==='perguntar_agente'||p.acao==='ler_codigo')&&p.texto?`<div class="cmdins"><p>${esc(p.texto)}</p></div>`:''}${['criar_demanda','criar_issue','anotar_memoria','criar_skill','criar_epico'].includes(p.acao)?cmdNovaHtml(p):''}${['mover_issue','atribuir_issue','comentar_issue','mandar_time','passar_cartao','devolver_cartao'].includes(p.acao)&&p.texto?`<div class="cmdins"><p>${esc(p.texto)}</p></div>`:''}${falta}</li>`; };
+    return `<li><span class="cmdplan-a${CMD_MUTA.has(p.acao)?' m':''}">${esc(CMD_ACAO_TX[p.acao]||p.acao)}${p.alvo?' '+esc(p.alvo):''}${p.acao==='epico_acao'&&p.texto?': '+esc(p.texto):''}${p.acao==='pr_de_branch'?(()=>{ const x=(p.alvos||[])[0], t=x&&cmdAllTasks().find(k=>k.id===x.id), b=String(p.texto||'').trim()||(t&&t.branch)||''; return b?` <span class="cmdhint mono">da branch ${esc(b)}</span>`:''; })():''}${p.anexos&&p.anexos.length&&typeof cmdAnexosRotulo==='function'?` <span class="cmdhint">· com ${esc(cmdAnexosRotulo(p.anexos))}</span>`:''}</span>${ts.length?`<div class="cmdplan-t">${ts.join('<br>')}</div>`:''}${(p.acao==='instruir'||p.acao==='perguntar_agente'||p.acao==='ler_codigo')&&p.texto?`<div class="cmdins"><p>${esc(p.texto)}</p></div>`:''}${['criar_demanda','criar_issue','anotar_memoria','criar_skill','criar_epico'].includes(p.acao)?cmdNovaHtml(p):''}${['mover_issue','atribuir_issue','comentar_issue','mandar_time','passar_cartao','devolver_cartao'].includes(p.acao)&&p.texto?`<div class="cmdins"><p>${esc(p.texto)}</p></div>`:''}${falta}</li>`; };
   const pe=m.done==='sim'?'<span class="cmdhint">feito</span>':m.done==='run'?'<span class="cmdhint"><span class="pltyping"><i></i><i></i><i></i></span> fazendo…</span>':m.done==='nao'?'<span class="cmdhint">não fiz — me diga o que mudar</span>'
     :`<button type="button" class="btn sm primary" data-cmdplano="${i}" data-ok="1">Sim, fazer${P.passos.length>1?' tudo':''}</button><button type="button" class="btn sm quiet" data-cmdplano="${i}" data-ok="">Não é isso</button>`;
   return `<div class="cmdqa${m.done?'':' wait'}"><div class="cmdqa-h"><span class="cmdqa-who"><b>Entendi assim — confirma?</b></span></div><ol class="cmdplan">${P.passos.map(linha).join('')}</ol><div class="cmdiss-a">${pe}</div></div>`; }
@@ -1149,7 +1159,7 @@ async function cmdRunPlan(P){
       if(p.acao==='criar_demanda'){ const tx=String(p.texto||'').trim(); if(tx.length<8){ say('Diga em uma frase o que a tarefa nova deve fazer.'); continue; }
         const d=aiDefaults(), cr=ndKindCreate(p.bug?'fix':'build'), pol=(typeof ntPolicy!=='undefined'&&ntPolicy)||{};
         const payload={ start:true, title:cmdUma(tx.split(/[.\n]/)[0]).slice(0,80), workflow:null, agents:null, engine:defaultAiEngine(), model:d.model||null, advisor:d.advisor, approval:'auto', owns:cr.owns||null, off:null, objective:tx, deliverables:[], requirements:[], doc:cr.doc||null,
-          proof:true, tests:!!pol.testsRequired, autoPr:cr.autoPr, prBase:null, planApproval:'auto', refs:[], branchType:cr.branchType, issue:p.issue||null }; if(p.issueUrl) payload.issueUrl=p.issueUrl; if(p.entrega) payload.deliverables=[p.entrega];
+          proof:true, tests:!!pol.testsRequired, autoPr:cr.autoPr, prBase:null, planApproval:'auto', refs:(p.anexos||[]).map(a=>a&&a.path).filter(Boolean), branchType:cr.branchType, issue:p.issue||null }; if(p.issueUrl) payload.issueUrl=p.issueUrl; if(p.entrega) payload.deliverables=[p.entrega];
         const min=+pol.minRequirements||0, rq=(p.requisitos||[]).slice(); payload.requirements=rq; if(p.titulo) payload.title=p.titulo.slice(0,80);
         if(rq.length<min){ say(`O time exige pelo menos ${nPl(min,'requisito','requisitos')} e eu só tirei ${rq.length} do que você disse. Me diga como conferir que ficou pronto e eu crio.`); continue; }
         let pay=payload; try{ const ids=(p.origem||[]).map(x=>x.id).filter(Boolean); if(ids.length && typeof trfApply==='function') pay=await trfApply(payload, ids.map(id=>'[tarefa #'+id+': referência]').join(' '))||payload; }catch(_){ }
@@ -1170,6 +1180,8 @@ async function cmdRunPlan(P){
       if(p.acao==='perguntar_agente' && p.alvos.length>1 && p.alvos.every(x=>(x.repo||home)===home)){ await cmdGrupo({ modo:'varios', alvos:p.alvos, texto:p.texto }); continue; }
       const LOTE={ encerrar:'Encerradas sem entregar', continuar:'Mandadas continuar', instruir:'Instrução enviada', parar:'Paradas', ambiente_desligar:'Ambientes desligados', aprovar:'Aprovadas e integrando', pedir_alteracao:'Alteração pedida', responder:'Respondidas' };
       const res=LOTE[p.acao]?{ r:'bot', k:'resultado', titulo:LOTE[p.acao], itens:[] }:null; if(res){ ms.push(res); cmdPaint(true); }
+      if(p.anexos && p.anexos.length && typeof CMD_ANEXO_ACAO_TAREFA!=='undefined' && CMD_ANEXO_ACAO_TAREFA.includes(p.acao) && !p.anexosPostos){ p.anexosPostos=true;
+        p.texto=String(p.texto||'')+(p.alvos.length===1?await cmdAnexosPraTarefa(p.alvos[0].id, p.anexos):attPromptBlock(p.anexos.map(a=>Object.assign({}, a, { rel:a.path })))); } // várias tarefas: o caminho completo do arquivo
       for(const x of p.alvos){
         const tit=x.title.length>52?x.title.slice(0,51)+'…':x.title;
         if(p.acao==='pr_de_branch' && typeof cmdPrDeBranch==='function'){ if(await cmdProjeto(x.repo)) await cmdPrDeBranch(p, x, say); else say(`Não consegui abrir o projeto da ${x.code||x.ref}.`); continue; } // vale pra tarefa encerrada
@@ -1210,7 +1222,7 @@ async function cmdPlanejar(text, o){
     const t0=Date.now(); CMD.planMs=0;
     try{ await Promise.race([cmdIssuesEnsure(), new Promise(r=>setTimeout(r, 2500))]); }catch(_){ }
     const _pedido=(o&&o.interno)||text, _min=+(((typeof ntPolicy!=='undefined'&&ntPolicy)||{}).minRequirements)||0;
-    raw=await invoke('comando_plan',{ system:CMD_PLAN_SYS+'\n\n'+cmdPlanRegras({ minReq:_min }), prompt:cmdPlanDados({ achados:cmdAchados(_pedido), proj:pathBase(cmdRepo()), refs, epics:cmdEpics().map(e=>{ const c=cmdEpicStat(e.id); return { name:e.name, done:c.done, total:c.total }; }), foco, conversa:cmdConversa(!!(o&&o.interno)), pedido:(o&&o.interno)||text, issues:cmdIssuesPrompt(), minReq:_min }, 40000) });
+    raw=await invoke('comando_plan',{ system:CMD_PLAN_SYS+'\n\n'+cmdPlanRegras({ minReq:_min }), prompt:cmdPlanDados({ achados:cmdAchados(_pedido), proj:pathBase(cmdRepo()), refs, epics:cmdEpics().map(e=>{ const c=cmdEpicStat(e.id); return { name:e.name, done:c.done, total:c.total }; }), foco, conversa:cmdConversa(!!(o&&o.interno)), pedido:((o&&o.interno)||text)+((o&&o.bloco)||''), issues:cmdIssuesPrompt(), minReq:_min }, 40000) });
     CMD.planMs=Date.now()-t0; P=cmdPlanParse(raw);
     if(P && o && o.semPerguntar) P.passos=P.passos.filter(p=>p.acao!=='perguntar_agente');
     if(P){ P.pedido=text; P.refs=refs.map(r=>({ ref:r.ref, code:r.code, title:r.title })); P.passos.forEach(p=>{ p.alvos=[]; p.faltam=[]; if(p.acao==='criar_demanda') p.origem=(p.tarefas||[]).map(q=>cmdRefTask(q, refs)).filter(Boolean); if(CMD_SEM_TAREFA.has(p.acao)) return;
@@ -1245,9 +1257,11 @@ async function cmdCodigo(text){
     else { const h=humanErr(msg); ms.push({ r:'sys', text:'Não consegui responder: '+(h&&h.msg?h.msg:msg.slice(0,240)) }); if(h&&h.action) showErr(e); } }
   CMD.busy=false; CMD.stopping=false; cmdPaint(true);
 }
-async function cmdSay(text, modo){ const soIA=modo===true, chip=modo==='chip';
+async function cmdSay(text, modo, atts){ const soIA=modo===true, chip=modo==='chip'; atts=(atts||[]).filter(Boolean);
   text=String(text||'').trim(); if(!text) return; if(typeof cmdAgDecide==='function' && cmdAgDecide(text)) return; if(CMD.busy){ toast('espere a resposta — ou pare','warn'); return; }
-  cmdMsgs().push({ r:'you', text }); cmdPaint(true);
+  cmdMsgs().push(atts.length?{ r:'you', text, atts }:{ r:'you', text }); cmdPaint(true);
+  // anexos: a cópia vai pra pasta do agente e o bloco segue junto do pedido (só nesta mensagem)
+  CMD.turnoBloco=''; if(atts.length && typeof cmdAnexosTurno==='function'){ CMD.busy=true; cmdPaint(true); try{ CMD.turnoBloco=await cmdAnexosTurno(atts); }finally{ CMD.busy=false; } }
   if(soIA) return cmdCodigo(text);
   // COMANDO DIRETO ("/encerrar @FND-1 @FND-2"): sem IA, na hora; só o que não tem volta fácil pede o "sim"
   if(/^\s*\//.test(text)){ const refs=cmdRefs(), P=cmdSlash(text, refs), ms=cmdMsgs();
@@ -1266,7 +1280,7 @@ async function cmdSay(text, modo){ const soIA=modo===true, chip=modo==='chip';
   // Só o botão de sugestão — uma frase fixa, de sentido conhecido — responde na hora.
   if(chip){ const it=cmdResolve(text); if(it.k && it.k!=='ia' && await cmdDo(it)) return; }
   if(typeof cmdAgente==='function' && lsGet('cmdmotor')!=='plano'){ const ok=await cmdAgente(text); if(ok!==false) return; }
-  return cmdPlanejar(text);
+  return cmdPlanejar(text, atts.length?{ bloco:attPromptBlock(atts) }:undefined);
 }
 function cmdPaint(down){
   const pg=$id('comandoPage'); if(!pg) return; cmdMount();

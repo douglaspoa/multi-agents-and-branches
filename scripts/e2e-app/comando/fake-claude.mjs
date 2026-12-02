@@ -13,7 +13,7 @@ if (argv.includes("--mcp-config")) {
   const { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync } = await import("node:fs"); const { join } = await import("node:path");
   const cfg = JSON.parse(readFileSync(val("--mcp-config"), "utf8")), PONTE = cfg.mcpServers.starfork.env.STARFORK_PONTE, acoes = cfg.mcpServers.starfork.env.STARFORK_ACOES || "";
   const pedido = prompt.slice(prompt.lastIndexOf("[/CONTEXTO]") + 11).trim(), resume = val("--resume");
-  appendFileSync(process.env.STUB_LOG, JSON.stringify({ agente: true, pedido, resume, temContexto: /\[CONTEXTO DO APP AGORA\]/.test(prompt), sysOk: /COMO VOCÊ TRABALHA/.test(sys), acoesOk: /abrir_pr/.test(acoes) && /criar_issue/.test(acoes), allowed: val("--allowedTools") }) + "\n");
+  appendFileSync(process.env.STUB_LOG, JSON.stringify({ agente: true, pedido, resume, temContexto: /\[CONTEXTO DO APP AGORA\]/.test(prompt), sysOk: /COMO VOCÊ TRABALHA/.test(sys), acoesOk: /abrir_pr/.test(acoes) && /criar_issue/.test(acoes), allowed: val("--allowedTools"), tools: val("--tools"), cwd: process.cwd() }) + "\n");
   const linha = (o) => console.log(JSON.stringify(o));
   const falhou = /falha mcp/i.test(pedido);
   linha({ type: "system", subtype: "init", session_id: "fake-ag-1", mcp_servers: [{ name: "starfork", status: falhou ? "failed" : "connected" }] });
@@ -25,6 +25,9 @@ if (argv.includes("--mcp-config")) {
     if (!existsSync(res)) return "SEM RESPOSTA DO APP"; const t = JSON.parse(readFileSync(res, "utf8")).texto; unlinkSync(res); return t; };
   let texto = "não sei";
   if (falhou) { await new Promise((r) => setTimeout(r, 3000)); texto = "**agir**(fingindo)"; }
+  // ANEXOS: o agente de verdade abre o arquivo com Read no caminho do bloco, relativo à pasta dele. O de mentira confere que o arquivo ESTÁ lá.
+  else if (/\[ANEXOS DA PESSOA NESTA MENSAGEM\]/.test(pedido)) { const cams = [...pedido.matchAll(/ em (anexos\/\S+) :/g)].map((m) => m[1]), temTexto = /conteúdo:\n<<<\n([\s\S]*?)\n>>>/.exec(pedido);
+    texto = "VI-ANEXO: " + cams.map((c) => c + " existe=" + existsSync(join(process.cwd(), c)) + " bytes=" + (existsSync(join(process.cwd(), c)) ? readFileSync(join(process.cwd(), c)).length : 0)).join(" | ") + (temTexto ? " | TEXTO=" + temTexto[1].slice(0, 60) : "") + " | pedido=" + pedido.split("\n")[0].slice(0, 60); }
   else if (/^ol[aá]$/i.test(pedido)) texto = "Oi! Tudo certo por aqui.";
   else if (/google/i.test(pedido)) texto = "LIDO: " + await ferramenta("ver", { o_que: "issue", alvo: "entrar com a conta do google", mostrar: true });
   else if (/busca/i.test(pedido)) texto = "ACHEI: " + await ferramenta("buscar", { texto: "carrinho demorando" });

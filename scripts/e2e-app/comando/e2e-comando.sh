@@ -63,6 +63,8 @@ const ruimA=Ag.filter(x=>!x.temContexto||!x.sysOk||!x.acoesOk||!/mcp__starfork__
 console.log((Ag.length>=12&&!ruimA.length?"OK   ":"FALHA ")+"agente: "+Ag.length+" chamadas com contexto, instrução, lista de ações e ferramentas liberadas");
 const comSessao=Ag.filter(x=>x.resume==="fake-ag-1").length;
 console.log((comSessao>=6?"OK   ":"FALHA ")+"agente: retoma a mesma conversa ("+comSessao+" de "+Ag.length+" chamadas com a sessão anterior)");
-if(ruim.length||Pl.length<5||ruimA.length||Ag.length<8||comSessao<6) process.exit(1);' "$E/stub.log" | tee -a "$E/report.txt"
+const semRead=Ag.filter(x=>x.tools!=="Read"), foraDaPasta=Ag.filter(x=>!/\/\.constellation\/comando-agente$/.test(x.cwd||""));
+console.log((!semRead.length&&!foraDaPasta.length?"OK   ":"FALHA ")+"agente: só tem a ferramenta Read e roda na pasta dele, onde ficam os anexos ("+semRead.length+" sem Read, "+foraDaPasta.length+" fora da pasta)");
+if(ruim.length||Pl.length<5||ruimA.length||Ag.length<8||comSessao<6||semRead.length||foraDaPasta.length) process.exit(1);' "$E/stub.log" | tee -a "$E/report.txt"
 echo "prints em $E/shots · relatório em $E/report.txt"
 grep -q '^FALHA\|^ERRO\|TEMPO ESGOTADO\|APP SAIU' "$E/report.txt" && exit 1 || exit 0

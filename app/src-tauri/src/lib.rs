@@ -5507,7 +5507,9 @@ fn comando_agente_inner(app: tauri::AppHandle, prompt: String, system: String, a
         "--system-prompt".to_string(), sys,
         "--setting-sources".to_string(), "".to_string(), "--strict-mcp-config".to_string(),
         "--mcp-config".to_string(), cfg_path.to_string_lossy().to_string(),
-        "--tools".to_string(), "".to_string(),
+        // ANEXOS (02/12): a única ferramenta do próprio claude é o Read, e ele só lê DENTRO da pasta do agente (cwd) — é lá
+        // que comando_anexos põe o que a pessoa anexou. Fora dela o modo sem tela nega a leitura (Read não entra no allowedTools).
+        "--tools".to_string(), "Read".to_string(),
         "--allowedTools".to_string(), "mcp__starfork__buscar,mcp__starfork__ver,mcp__starfork__agir,mcp__starfork__perguntar_agente,mcp__starfork__olhar_pagina".to_string(),
     ];
     if let Some(sid) = &session_id { args.push("--resume".to_string()); args.push(sid.clone()); }
@@ -5516,6 +5518,59 @@ fn comando_agente_inner(app: tauri::AppHandle, prompt: String, system: String, a
     // pasta fixa e neutra: a sessão do claude é guardada por pasta (precisa ser a mesma pra retomar) e não carrega CLAUDE.md de repo nenhum
     cmd.args(&args).current_dir(&dir).env("MCP_TOOL_TIMEOUT", "900000").env("MCP_TIMEOUT", "20000");
     run_claude_stream(&app, cmd, &AGENTE_PID, "AGENTE_STOPPED", 1200, "comando-agente-activity", usage_ledger::Tag::new("comando", &dir, &model, &session_id))
+}
+/// ANEXOS DO COMANDO: copia o que a pessoa anexou no chat pra pasta do agente (…/comando-agente/anexos), que é o único
+/// lugar que ele consegue ler. Devolve, na mesma ordem, o caminho relativo de cada um ("anexos/print.png"; "" = não deu).
+/// Só as 60 cópias mais novas ficam.
+#[tauri::command(async)]
+fn comando_anexos(paths: Vec<String>) -> Result<Vec<String>, String> {
+    comando_anexos_em(&comando_agente_dir(), &paths)
+}
+fn comando_anexos_em(agente: &Path, paths: &[String]) -> Result<Vec<String>, String> {
+    let dir = agente.join("anexos");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for p in paths.iter().take(20) {
+        let src = PathBuf::from(p);
+        let ok = src.is_file() && std::fs::metadata(&src).map(|m| m.len() <= 25_000_000).unwrap_or(false);
+        if !ok { out.push(String::new()); continue; }
+        let base = src.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "anexo".into());
+        let name = attachment_name(&dir, &base);
+        match std::fs::copy(&src, dir.join(&name)) { Ok(_) => out.push(format!("anexos/{name}")), Err(_) => out.push(String::new()) }
+    }
+    // poda: fica o que acabou de entrar + os mais novos, até 60
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        let mut fs: Vec<(std::time::SystemTime, PathBuf)> = rd.flatten().filter_map(|e| { let p = e.path(); let t = e.metadata().ok()?.modified().ok()?; p.is_file().then_some((t, p)) }).collect();
+        fs.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_, f) in fs.into_iter().skip(60) { let _ = std::fs::remove_file(f); }
+    }
+    Ok(out)
+}
+#[cfg(test)]
+mod comando_anexos_tests {
+    use super::*;
+    #[test]
+    fn copia_pra_pasta_do_agente_sem_colidir_e_ignora_o_que_nao_existe() {
+        let d = std::env::temp_dir().join(format!("sf-cmd-anexos-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("orig")).unwrap();
+        let a = d.join("orig").join("Print do Bug.png"); std::fs::write(&a, b"png-de-mentira").unwrap();
+        let ag = d.join("agente");
+        let r = comando_anexos_em(&ag, &[a.display().to_string(), d.join("nao-existe.txt").display().to_string(), a.display().to_string()]).unwrap();
+        assert_eq!(r.len(), 3); assert_eq!(r[1], "", "arquivo que não existe não quebra os outros");
+        assert!(r[0].starts_with("anexos/") && r[0].ends_with(".png") && !r[0].contains(' '), "{}", r[0]);
+        assert_ne!(r[0], r[2], "o mesmo nome de novo ganha sufixo, não sobrescreve");
+        assert_eq!(std::fs::read(ag.join(&r[0])).unwrap(), b"png-de-mentira");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn so_as_mais_novas_ficam() {
+        let d = std::env::temp_dir().join(format!("sf-cmd-anexos-poda-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("orig")).unwrap();
+        let ag = d.join("agente");
+        for lote in 0..4 { let ps: Vec<String> = (0..20).map(|i| { let f = d.join("orig").join(format!("a{lote}-{i}.txt")); std::fs::write(&f, b"x").unwrap(); f.display().to_string() }).collect(); comando_anexos_em(&ag, &ps).unwrap(); }
+        assert_eq!(std::fs::read_dir(ag.join("anexos")).unwrap().count(), 60);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
 /// OLHAR A PÁGINA (25/11): fotografa e lê o HTML renderizado de uma página do ambiente LOCAL da tarefa, com um navegador
 /// sem janela (Chrome/Edge/Brave/Chromium já instalado). A foto e o HTML ficam em <worktree>/.cardume/olhar/ pro
@@ -12397,6 +12452,7 @@ pub fn run() {
             comando_log,
             comando_portavoz,
             comando_agente,
+            comando_anexos,
             comando_agente_stop,
             comando_ponte_ler,
             comando_ponte_responder,
