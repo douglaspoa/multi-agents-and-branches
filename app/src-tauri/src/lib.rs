@@ -5477,7 +5477,34 @@ fn comando_portavoz_inner(app: tauri::AppHandle, state: State<AppState>, task_id
 static AGENTE_PID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 const COMANDO_MCP_JS: &str = include_str!("../comando-mcp.mjs");
 fn comando_agente_dir() -> PathBuf { PathBuf::from(home_dir_s()).join(".constellation").join("comando-agente") }
-fn comando_ponte_dir() -> PathBuf { comando_agente_dir().join("ponte") }
+/// A ponte da RODADA em curso (…/ponte/<rodada>). Cada resposta do agente tem a sua: pedido escrito por um agente de uma
+/// rodada anterior (órfão) cai numa pasta que ninguém mais lê — nunca é executado como se fosse da rodada nova.
+static PONTE_ATUAL: Mutex<Option<PathBuf>> = Mutex::new(None);
+fn comando_ponte_raiz() -> PathBuf { comando_agente_dir().join("ponte") }
+fn comando_ponte_dir() -> PathBuf { PONTE_ATUAL.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| comando_ponte_raiz().join("parada")) }
+/// AGENTE ÓRFÃO (02/12, uso real): o app fechou no meio de uma resposta e o `claude` do Comando seguiu vivo por 28 min,
+/// gastando IA e com um pedido pendurado na ponte. Antes de subir um agente novo (e quando o app abre), encerra qualquer
+/// `claude` que ainda esteja rodando com a configuração do agente do Comando — só ele usa esse arquivo.
+fn comando_mata_orfaos(agente: &Path) -> usize {
+    #[cfg(unix)]
+    {
+        let alvo = agente.join("mcp.json").to_string_lossy().to_string();
+        let Ok(o) = Command::new("ps").args(["-axo", "pid=,command="]).output() else { return 0 };
+        let eu = std::process::id() as i32; let mut n = 0;
+        for l in String::from_utf8_lossy(&o.stdout).lines() {
+            let l = l.trim_start(); let Some((pid, cmd)) = l.split_once(' ') else { continue };
+            let Ok(pid) = pid.trim().parse::<i32>() else { continue };
+            if pid <= 1 || pid == eu || !cmd.contains(&alvo) || !cmd.contains("--mcp-config") { continue; }
+            signal_group(pid, procsig::KILL); unsafe_kill_um(pid); n += 1;
+        }
+        n
+    }
+    #[cfg(not(unix))]
+    { let _ = agente; 0 }
+}
+/// O órfão pode não ser líder de grupo (subiu por outro caminho): além do grupo, o próprio processo.
+#[cfg(unix)]
+fn unsafe_kill_um(pid: i32) { let _ = Command::new("kill").args(["-9", &pid.to_string()]).output(); }
 fn ponte_id_ok(id: &str) -> bool { !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') }
 #[tauri::command(async)]
 fn comando_agente_stop() -> Result<bool, String> { Ok(stop_slot(&AGENTE_PID)) }
@@ -5491,10 +5518,13 @@ fn comando_agente_inner(app: tauri::AppHandle, prompt: String, system: String, a
     let session_id = session_id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let eng = chat_pick(&session_id).map_err(|e| repo_acesso::step("escolher a IA", e))?;
     if eng != ai_once::AiEngine::Claude { return Err("AGENTE_SO_CLAUDE".to_string()); } // o front cai no planejador de uma chamada
-    let dir = comando_agente_dir(); let ponte = comando_ponte_dir();
+    let dir = comando_agente_dir();
+    // nenhum agente antigo fica vivo, e a ponte desta rodada é só dela
+    let orf = comando_mata_orfaos(&dir); if orf > 0 { web_log(format!("[agente] encerrei {orf} agente(s) do Comando que tinham ficado de uma rodada anterior")); }
+    let _ = std::fs::remove_dir_all(comando_ponte_raiz());
+    let ponte = comando_ponte_raiz().join(format!("r{}", now_ms()));
     std::fs::create_dir_all(&ponte).map_err(|e| e.to_string())?;
-    // pedidos de uma conversa anterior que ficaram pra trás não podem ser executados nesta
-    if let Ok(rd) = std::fs::read_dir(&ponte) { for e in rd.flatten() { let _ = std::fs::remove_file(e.path()); } }
+    *PONTE_ATUAL.lock().unwrap_or_else(|e| e.into_inner()) = Some(ponte.clone());
     let mcp_js = dir.join("comando-mcp.mjs");
     std::fs::write(&mcp_js, COMANDO_MCP_JS).map_err(|e| e.to_string())?;
     let cfg = serde_json::json!({ "mcpServers": { "starfork": { "command": node_bin(), "args": [mcp_js.to_string_lossy()], "env": { "STARFORK_PONTE": ponte.to_string_lossy(), "STARFORK_ACOES": acoes.chars().take(12000).collect::<String>() } } } });
@@ -5546,6 +5576,25 @@ fn comando_anexos_em(agente: &Path, paths: &[String]) -> Result<Vec<String>, Str
         for (_, f) in fs.into_iter().skip(60) { let _ = std::fs::remove_file(f); }
     }
     Ok(out)
+}
+#[cfg(all(test, unix))]
+mod comando_orfao_tests {
+    use super::*;
+    #[test]
+    fn encerra_o_agente_antigo_e_so_ele() {
+        let d = std::env::temp_dir().join(format!("sf-cmd-orfao-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        let sobe = |cfg: &Path| Command::new("sh").args(["-c", "sleep 60; true", "claude-de-mentira", "--mcp-config"]).arg(cfg).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let mut orfao = sobe(&d.join("mcp.json")); let mut outro = sobe(&d.join("outra-pasta").join("mcp.json"));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(comando_mata_orfaos(&d), 1, "só o que usa a configuração DESTA pasta");
+        let morreu = (0..40).any(|_| { std::thread::sleep(std::time::Duration::from_millis(50)); orfao.try_wait().ok().flatten().is_some() });
+        assert!(morreu, "o agente antigo tinha que morrer");
+        assert!(outro.try_wait().unwrap().is_none(), "processo de outra pasta não pode ser tocado");
+        let _ = outro.kill(); let _ = outro.wait();
+        assert_eq!(comando_mata_orfaos(&d), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
 #[cfg(test)]
 mod comando_anexos_tests {
@@ -12169,6 +12218,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            // sobra de um fechamento brusco (o app foi morto sem passar pelo Exit): nenhum agente do Comando antigo segue vivo
+            std::thread::spawn(|| { let n = comando_mata_orfaos(&comando_agente_dir()); if n > 0 { web_log(format!("[agente] ao abrir, encerrei {n} agente(s) do Comando que tinham ficado vivos")); } });
             // resolve o motor bundlado pelo resolvedor de recursos do Tauri
             // (Contents/Resources no macOS; /usr/lib/<app> no .deb/.AppImage)
             use tauri::Manager;
@@ -12576,6 +12627,8 @@ pub fn run() {
             // app fechando → nenhum túnel fica exposto pra trás
             if let tauri::RunEvent::Exit = event {
                 term::kill_all(); // terminais das tarefas (claude/codex + o que eles subiram)
+                // chats em andamento (Comando, porta-voz, planner, issues, projeto, orquestrador): rodam em grupo destacado e ficavam órfãos
+                for slot in [&AGENTE_PID, &PORTAVOZ_PID, &PLANNER_PID, &ISSUE_CHAT_PID, &PROJECT_CHAT_PID, &ORQ_CHAT_PID] { let pid = slot.swap(0, std::sync::atomic::Ordering::SeqCst); if pid > 0 { signal_group(pid, procsig::KILL); } }
                 navegador::kill_all(); // proxies da Prévia (spec-navegador-design)
                 ambiente::kill_all(); // "Subir ambiente": supervisor + site de cada demanda (spec-canvas-workspace)
                 mesa::mesa_kill_all(); // personas da mesa rodam em grupo destacado: não sobrevivem ao app
