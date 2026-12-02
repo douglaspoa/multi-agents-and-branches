@@ -5138,6 +5138,7 @@ fn ai_orchestrate(state: State<AppState>, briefing: String, model: Option<String
         args.push("--model".to_string());
         args.push(m);
     }
+    ai_once::claude_leve(&mut args);
     let mut cmd = claude_cmd(&claude);
     cmd.args(&args).current_dir(&repo);
     // parável (orq_plan_stop → ORQ_PLAN_STOPPED): antes eram até 5 min de "montando o plano" sem saída
@@ -6047,6 +6048,7 @@ fn ai_chat_inner(app: tauri::AppHandle, state: State<AppState>, prompt: String, 
         }
     }
     push_model(&mut args, &model); // IA padrão do usuário (Configurações) — antes o planner ignorava
+    ai_once::claude_leve(&mut args);
     let mut cmd = claude_cmd(&claude);
     cmd.args(&args).current_dir(&repo);
     // grupo próprio (detach_new_group, dentro do helper): o "parar" derruba o claude E o que ele tiver aberto
@@ -6071,7 +6073,33 @@ fn spawn_reason(cmd: &Command, e: &std::io::Error) -> String {
 /// ("lendo X", "procurando Y") no evento `event` — a tela mostra o que a IA está fazendo em vez de só
 /// "pensando…". `slot` guarda o pid pro botão parar; parar → Err(stop_marker). Usado pelo planner e pelo chat do projeto.
 #[allow(clippy::too_many_arguments)]
-fn run_claude_stream(app: &tauri::AppHandle, mut cmd: Command, slot: &std::sync::atomic::AtomicI32, stop_marker: &str, timeout_secs: u64, event: &str, tag: usage_ledger::Tag) -> Result<AiChat, String> {
+/// Quantos segundos o `claude` tem pra dar o primeiro sinal de vida (a linha `system/init`). O normal é menos de 1 s (até
+/// ~6 s com muita configuração). 02/12: de vez em quando a SUBIDA dele trava de 1 a 3 minutos antes de qualquer coisa
+/// (medido: 56 s parado antes do init, nada enviado à IA ainda) — a pessoa fica olhando "pensando…". Passou do teto sem
+/// sinal: mata e sobe de novo, uma vez. Nada foi mandado pra IA, então repetir não duplica resposta nem custo.
+fn claude_boot_secs() -> u64 { std::env::var("STARFORK_BOOT_SECS").ok().and_then(|v| v.parse().ok()).filter(|n: &u64| *n >= 2).unwrap_or(25) }
+const CLAUDE_BOOT_LENTO: &str = "CLAUDE_BOOT_LENTO";
+/// Cópia de um Command já montado (programa, argumentos, ambiente e pasta) — pra tentar de novo o MESMO comando.
+fn clona_cmd(c: &Command) -> Command {
+    let mut n = Command::new(c.get_program());
+    n.args(c.get_args());
+    for (k, v) in c.get_envs() { match v { Some(v) => { n.env(k, v); } None => { n.env_remove(k); } } }
+    if let Some(d) = c.get_current_dir() { n.current_dir(d); }
+    n
+}
+fn run_claude_stream(app: &tauri::AppHandle, cmd: Command, slot: &std::sync::atomic::AtomicI32, stop_marker: &str, timeout_secs: u64, event: &str, tag: usage_ledger::Tag) -> Result<AiChat, String> {
+    let de_novo = clona_cmd(&cmd);
+    let tag2 = usage_ledger::Tag { source: tag.source, project: tag.project, model: tag.model.clone(), baseline: tag.baseline };
+    match run_claude_stream_uma(app, cmd, slot, stop_marker, timeout_secs, event, tag) {
+        Err(e) if e == CLAUDE_BOOT_LENTO => {
+            web_log(format!("[ia] o claude não deu sinal em {}s na subida ({}) — subindo de novo", claude_boot_secs(), event));
+            run_claude_stream_uma(app, de_novo, slot, stop_marker, timeout_secs, event, tag2)
+                .map_err(|e| if e == CLAUDE_BOOT_LENTO { "a IA (claude) não iniciou depois de duas tentativas — tente de novo em instantes".to_string() } else { e })
+        }
+        r => r,
+    }
+}
+fn run_claude_stream_uma(app: &tauri::AppHandle, mut cmd: Command, slot: &std::sync::atomic::AtomicI32, stop_marker: &str, timeout_secs: u64, event: &str, tag: usage_ledger::Tag) -> Result<AiChat, String> {
     use std::io::BufRead;
     use tauri::Emitter;
     let started = std::time::Instant::now();
@@ -6092,10 +6120,19 @@ fn run_claude_stream(app: &tauri::AppHandle, mut cmd: Command, slot: &std::sync:
     let stderr = child.stderr.take();
     let app2 = app.clone();
     let event = event.to_string();
+    // vigia da SUBIDA: sem nenhuma linha do claude até o teto → mata (run_claude_stream sobe de novo)
+    let vivo = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let boot_lento = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    { let (vivo, boot_lento) = (vivo.clone(), boot_lento.clone()); let teto = claude_boot_secs();
+      std::thread::spawn(move || { let t0 = std::time::Instant::now();
+        while t0.elapsed().as_secs() < teto { if vivo.load(std::sync::atomic::Ordering::SeqCst) { return; } std::thread::sleep(std::time::Duration::from_millis(200)); }
+        if !vivo.load(std::sync::atomic::Ordering::SeqCst) { boot_lento.store(true, std::sync::atomic::Ordering::SeqCst); signal_group(pid, procsig::KILL); } }); }
+    let vivo_r = vivo.clone();
     let reader = std::thread::spawn(move || -> (String, String, String, bool, Option<serde_json::Value>) {
         let mut result = String::new(); let mut sid = String::new(); let mut last_text = String::new(); let mut is_error = false;
         let mut res_v: Option<serde_json::Value> = None;
         for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
+            vivo_r.store(true, std::sync::atomic::Ordering::SeqCst);
             let v: serde_json::Value = match serde_json::from_str(&line) { Ok(v) => v, Err(_) => continue };
             match v.get("type").and_then(|t| t.as_str()).unwrap_or("") {
                 "assistant" => {
@@ -6135,10 +6172,12 @@ fn run_claude_stream(app: &tauri::AppHandle, mut cmd: Command, slot: &std::sync:
         s
     });
     let status = child.wait();
+    vivo.store(true, std::sync::atomic::Ordering::SeqCst); // o processo acabou: o vigia da subida para
     let _ = tx.send(());
     let _ = watch.join();
     let _ = slot.compare_exchange(pid, 0, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst);
     let (result, sid, last_text, is_error, res_v) = reader.join().unwrap_or_default();
+    if boot_lento.load(std::sync::atomic::Ordering::SeqCst) && result.is_empty() && sid.is_empty() { let _ = err_txt.join(); return Err(CLAUDE_BOOT_LENTO.to_string()); }
     // livro de uso (melhor-esforço): o `result` do stream traz o custo informado pelo Claude (total da sessão → diferença)
     if let Some(v) = &res_v { usage_ledger::record(usage_ledger::claude_entry(tag.source, Some(tag.project), tag.model.as_deref(), tag.baseline, v, started.elapsed().as_millis() as i64, !is_error)); }
     let err_txt = err_txt.join().unwrap_or_default();
@@ -6208,6 +6247,7 @@ fn ai_orchestrate_chat(state: State<AppState>, prompt: String, session_id: Optio
             args.push(sid.clone());
         }
     }
+    ai_once::claude_leve(&mut args);
     let mut cmd = claude_cmd(&claude);
     cmd.args(&args).current_dir(&repo);
     let started = std::time::Instant::now();
@@ -6731,6 +6771,7 @@ fn issue_chat(state: State<AppState>, prompt: String, session_id: Option<String>
     args.push("bypassPermissions".to_string());
     if let Some(m) = model.filter(|m| !m.trim().is_empty()) { args.push("--model".to_string()); args.push(m); }
     if let Some(sid) = &session_id { if !sid.is_empty() { args.push("--resume".to_string()); args.push(sid.clone()); } }
+    ai_once::claude_leve(&mut args);
     let mut cmd = claude_cmd(&claude_bin());
     cmd.args(&args).current_dir(&repo);
     detach_new_group(&mut cmd); // grupo próprio: o "parar" derruba o claude E o que ele tiver aberto
@@ -7563,6 +7604,7 @@ fn project_chat_inner(app: tauri::AppHandle, state: State<AppState>, prompt: Str
         }
     }
     push_model(&mut args, &model); // IA padrão do usuário (Configurações) — antes o chat do projeto ignorava
+    ai_once::claude_leve(&mut args);
     let mut cmd = claude_cmd(&claude);
     cmd.args(&args).current_dir(&repo);
     // stream: cada leitura/busca vira uma linha "o que a IA está fazendo" na tela (antes: só "lendo o projeto…"

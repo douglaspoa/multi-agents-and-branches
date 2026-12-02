@@ -240,7 +240,32 @@ pub(crate) fn claude_args(prompt: &str, model: Option<&str>, extra: &[String]) -
     let mut a = vec!["-p".to_string(), prompt.to_string()];
     if let Some(m) = model { a.push("--model".into()); a.push(m.into()); }
     a.extend(extra.iter().cloned());
+    claude_leve(&mut a);
     a
+}
+
+/// CHAMADA LEVE (02/12): as chamadas do app que só LEEM e respondem (chats, resumos, títulos, relatórios) não usam os
+/// conectores (MCP), plugins e skills PESSOAIS de quem está na máquina — mas o `claude` carregava tudo a cada chamada.
+/// Medido numa máquina com 50 conectores e 227 skills: "ler o código" levava 44 s e US$ 0,25; sem isso, 7–19 s e US$ 0,04–0,10,
+/// com a mesma resposta. Fica só a configuração do PROJETO (CLAUDE.md e ajustes do repo). Quem já escolheu os próprios
+/// `--setting-sources`/`--strict-mcp-config` não é mexido. Os agentes que TRABALHAM nas tarefas não passam por aqui.
+pub(crate) fn claude_leve(args: &mut Vec<String>) {
+    if args.iter().any(|a| a == "--setting-sources" || a == "--strict-mcp-config") { return; }
+    let user = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| Path::new(&h).join(".claude").join("settings.json"))
+        .and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    args.push("--strict-mcp-config".into());
+    args.push("--setting-sources".into());
+    args.push(if settings_levam_acesso(&user) { "user,project,local" } else { "project,local" }.into());
+}
+/// Os ajustes pessoais (~/.claude/settings.json) carregam o ACESSO à IA? (chave por script, Bedrock/Vertex, proxy, certificado…)
+/// Nesse caso eles continuam valendo — sem eles a chamada nem autentica; só os conectores saem.
+pub(crate) fn settings_levam_acesso(json: &str) -> bool {
+    let v: serde_json::Value = match serde_json::from_str(json) { Ok(v) => v, Err(_) => return false };
+    if ["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginMethod", "forceLoginOrgUUID"].iter().any(|k| v.get(k).is_some_and(|x| !x.is_null())) { return true; }
+    v.get("env").and_then(|e| e.as_object()).is_some_and(|e| e.keys().any(|k| {
+        let k = k.to_uppercase();
+        ["ANTHROPIC_", "CLAUDE_CODE_USE_", "AWS_", "GOOGLE_", "VERTEX_", "CLOUD_ML_"].iter().any(|p| k.starts_with(p)) || k.ends_with("_PROXY") || k == "NODE_EXTRA_CA_CERTS" || k == "SSL_CERT_FILE"
+    }))
 }
 
 // ---------- Codex ----------
@@ -1741,8 +1766,10 @@ echo '{{"type":"item.completed","item":{{"id":"i","type":"agent_message","text":
 
     #[test]
     fn ai_once_args_e_modelos() {
-        assert_eq!(claude_args("oi", Some("claude-haiku-4-5-20251001"), &[]), vec!["-p", "oi", "--model", "claude-haiku-4-5-20251001"]);
-        assert_eq!(claude_args("oi", None, &["--allowedTools".into(), "Read".into()]), vec!["-p", "oi", "--allowedTools", "Read"]);
+        // os mesmos de sempre + a chamada leve no fim (sem conectores/plugins pessoais): --strict-mcp-config --setting-sources <fontes>
+        let sem_leve = |a: Vec<String>| -> Vec<String> { let n = a.len(); assert!(n >= 3 && a[n - 3] == "--strict-mcp-config" && a[n - 2] == "--setting-sources" && a[n - 1].ends_with("project,local"), "{a:?}"); a[..n - 3].to_vec() };
+        assert_eq!(sem_leve(claude_args("oi", Some("claude-haiku-4-5-20251001"), &[])), vec!["-p", "oi", "--model", "claude-haiku-4-5-20251001"]);
+        assert_eq!(sem_leve(claude_args("oi", None, &["--allowedTools".into(), "Read".into()])), vec!["-p", "oi", "--allowedTools", "Read"]);
         assert_eq!(codex_args(Some("gpt-5-codex"), false), vec!["exec", "--json", "--skip-git-repo-check", "-c", "sandbox_mode=\"read-only\"", "-c", "approval_policy=\"never\"", "-m", "gpt-5-codex", "-"]);
         let r = codex_args(None, true);
         assert!(r.contains(&"model_reasoning_effort=\"low\"".to_string()) && !r.contains(&"-m".to_string()) && r.last().unwrap() == "-");
@@ -2891,7 +2918,7 @@ echo '{{"type":"result","is_error":false,"result":"filtro-por-data","session_id"
         let out = ai_once_as("titulo-branch", Some(&proj), AiOnce { prompt: "p", tier: Tier::Rapido, claude_model: Some("claude-haiku-4-5-20251001"), claude_extra: &[], cwd: None, secs: 20 }).unwrap();
         assert_eq!(out, "filtro-por-data");
         let argv = std::fs::read_to_string(d.join("claude-argv.txt")).unwrap();
-        assert_eq!(argv.lines().collect::<Vec<_>>(), vec!["-p", "p", "--model", "claude-haiku-4-5-20251001", "--output-format", "json"]);
+        assert_eq!(argv.lines().collect::<Vec<_>>(), vec!["-p", "p", "--model", "claude-haiku-4-5-20251001", "--strict-mcp-config", "--setting-sources", "project,local", "--output-format", "json"]);
         // Codex: tokens do turn.completed + US$ estimado
         std::fs::write(home.join(".constellation/settings.json"), r#"{"aiEngine":"codex"}"#).unwrap();
         clear_avail_cache();
@@ -2929,5 +2956,30 @@ echo '{{"type":"result","is_error":false,"result":"filtro-por-data","session_id"
         clear_avail_cache();
         let _ = std::fs::remove_dir_all(&d);
         let _ = std::fs::remove_dir_all(&cdir);
+    }
+}
+
+#[cfg(test)]
+mod claude_leve_tests {
+    use super::*;
+    #[test]
+    fn ajustes_que_levam_o_acesso_continuam_valendo() {
+        assert!(settings_levam_acesso(r#"{"apiKeyHelper":"/bin/pega-chave.sh"}"#));
+        assert!(settings_levam_acesso(r#"{"env":{"CLAUDE_CODE_USE_BEDROCK":"1","AWS_REGION":"us-east-1"}}"#));
+        assert!(settings_levam_acesso(r#"{"env":{"https_proxy":"http://proxy:3128"}}"#));
+        assert!(settings_levam_acesso(r#"{"env":{"ANTHROPIC_BASE_URL":"https://gateway.exemplo"}}"#));
+        assert!(!settings_levam_acesso(r#"{"enabledPlugins":{"a@b":true},"env":{"EDITOR":"vim"},"model":"opus"}"#));
+        assert!(!settings_levam_acesso("")); assert!(!settings_levam_acesso("não é json")); assert!(!settings_levam_acesso(r#"{"apiKeyHelper":null}"#));
+    }
+    #[test]
+    fn chamada_leve_nao_mexe_em_quem_ja_escolheu() {
+        let mut a = vec!["-p".to_string(), "x".into(), "--setting-sources".into(), "".into()];
+        claude_leve(&mut a); assert_eq!(a.len(), 4);
+        let mut b = vec!["-p".to_string(), "x".into(), "--strict-mcp-config".into()];
+        claude_leve(&mut b); assert_eq!(b.len(), 3);
+        let c = claude_args("p", Some("claude-haiku-5-5"), &[]);
+        assert!(c.iter().any(|x| x == "--strict-mcp-config"), "{c:?}");
+        let i = c.iter().position(|x| x == "--setting-sources").expect("sem --setting-sources");
+        assert!(c[i + 1].ends_with("project,local"), "{c:?}");
     }
 }

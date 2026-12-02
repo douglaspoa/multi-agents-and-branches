@@ -172,6 +172,10 @@ try{
       const r3=await cmdAgFerramenta({ tool:'agir', args:{ acao:'pr_de_branch', tarefas:['zz-901'] } });
       await ok('pr de branch: sem destino volta pra IA, sem cartão', /NADA foi feito/.test(r3) && /campo alvo/.test(r3) && !CMDAG.espera, String(r3).slice(0,120));
     } finally { clearInterval(vigia); CMDAG.on=eraOn; CMDAG.espera=null; { const i=state.tasks.indexOf(enc); if(i>=0) state.tasks.splice(i,1); } cmdPaint(true); } }
+  // SUBIDA TRAVADA: o claude fica mudo antes de começar → o app mata em poucos segundos e sobe de novo, sem a pessoa fazer nada
+  { const n0=cmdMsgs().length, t0=Date.now(); await cmdSay('trava na subida'); await until(()=>!CMD.busy && cmdMsgs().slice(n0).some(m=>m.r==='bot' && /SUBIU-DE-NOVO/.test(m.text||'')), 60000); const s=Math.round((Date.now()-t0)/1000);
+    const tx=(cmdMsgs().slice(n0).find(m=>m.r==='bot' && /SUBIU-DE-NOVO/.test(m.text||''))||{}).text||cmdMsgs().slice(n0).map(m=>m.text||m.k).join(' | ');
+    await ok('IA que trava na subida: o app sobe de novo sozinho e a resposta chega (sem esperar minutos)', /SUBIU-DE-NOVO/.test(tx) && s<40, s+' s · '+String(tx).slice(0,80)); }
   // ═══ ANEXOS no chat do Comando (02/12): clipe, colar e arrastar; o agente recebe o arquivo na pasta dele; tarefa nova nasce com o anexo
   { const q=document.getElementById('cmdQ'), pendEl=()=>document.getElementById('cmdPend');
     await ok('anexos: o chat tem o clipe e a fila de anexos', !!document.getElementById('cmdAtt') && !!pendEl() && getComputedStyle(pendEl()).display==='none');

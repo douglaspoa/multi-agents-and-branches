@@ -15,6 +15,8 @@ if (argv.includes("--mcp-config")) {
   const pedido = prompt.slice(prompt.lastIndexOf("[/CONTEXTO]") + 11).trim(), resume = val("--resume");
   appendFileSync(process.env.STUB_LOG, JSON.stringify({ agente: true, pedido, resume, temContexto: /\[CONTEXTO DO APP AGORA\]/.test(prompt), sysOk: /COMO VOCÊ TRABALHA/.test(sys), acoesOk: /abrir_pr/.test(acoes) && /criar_issue/.test(acoes), allowed: val("--allowedTools"), tools: val("--tools"), cwd: process.cwd() }) + "\n");
   const linha = (o) => console.log(JSON.stringify(o));
+  // SUBIDA TRAVADA (02/12): na 1ª vez fica mudo (como o claude de verdade às vezes fica, antes do init); o app tem que matar e subir de novo
+  if (/trava na subida/i.test(pedido)) { const marca = join(process.env.HOME, "travou-uma-vez"); if (!existsSync(marca)) { writeFileSync(marca, "1"); await new Promise((r) => setTimeout(r, 120000)); process.exit(0); } }
   const falhou = /falha mcp/i.test(pedido);
   linha({ type: "system", subtype: "init", session_id: "fake-ag-1", mcp_servers: [{ name: "starfork", status: falhou ? "failed" : "connected" }] });
   let n = 0;
@@ -28,6 +30,7 @@ if (argv.includes("--mcp-config")) {
   // ANEXOS: o agente de verdade abre o arquivo com Read no caminho do bloco, relativo à pasta dele. O de mentira confere que o arquivo ESTÁ lá.
   else if (/\[ANEXOS DA PESSOA NESTA MENSAGEM\]/.test(pedido)) { const cams = [...pedido.matchAll(/ em (anexos\/\S+) :/g)].map((m) => m[1]), temTexto = /conteúdo:\n<<<\n([\s\S]*?)\n>>>/.exec(pedido);
     texto = "VI-ANEXO: " + cams.map((c) => c + " existe=" + existsSync(join(process.cwd(), c)) + " bytes=" + (existsSync(join(process.cwd(), c)) ? readFileSync(join(process.cwd(), c)).length : 0)).join(" | ") + (temTexto ? " | TEXTO=" + temTexto[1].slice(0, 60) : "") + " | pedido=" + pedido.split("\n")[0].slice(0, 60); }
+  else if (/trava na subida/i.test(pedido)) texto = "SUBIU-DE-NOVO: respondi na segunda tentativa.";
   else if (/^ol[aá]$/i.test(pedido)) texto = "Oi! Tudo certo por aqui.";
   else if (/google/i.test(pedido)) texto = "LIDO: " + await ferramenta("ver", { o_que: "issue", alvo: "entrar com a conta do google", mostrar: true });
   else if (/busca/i.test(pedido)) texto = "ACHEI: " + await ferramenta("buscar", { texto: "carrinho demorando" });
