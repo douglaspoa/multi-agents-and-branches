@@ -72,6 +72,14 @@ else
   codesign --force --deep --sign - "$APP"
 fi
 
+# NÃO fecha o app no meio de uma resposta do Comando (02/12: a instalação fechou o app enquanto o agente respondia, a
+# pessoa perdeu o turno e ele "esqueceu" o pedido). Espera a resposta acabar, até 8 min; passou disso, segue e avisa.
+espera=0
+while pgrep -f "\.constellation/comando-agente/mcp\.json" >/dev/null 2>&1 && [ "$espera" -lt 480 ]; do
+  [ "$espera" -eq 0 ] && echo "→ o Comando está respondendo agora — esperando ele terminar antes de fechar o app…"
+  sleep 3; espera=$((espera+3))
+done
+[ "$espera" -ge 480 ] && echo "→ o Comando seguiu ocupado por 8 min — fechando mesmo assim"
 # mata o app pelos dois nomes (o instalado pode ainda ser o Constellation.app de antes do rename)
 pkill -x Starfork 2>/dev/null || true
 pkill -x Constellation 2>/dev/null || true

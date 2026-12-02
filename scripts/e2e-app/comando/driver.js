@@ -176,6 +176,32 @@ try{
   { const n0=cmdMsgs().length, t0=Date.now(); await cmdSay('trava na subida'); await until(()=>!CMD.busy && cmdMsgs().slice(n0).some(m=>m.r==='bot' && /SUBIU-DE-NOVO/.test(m.text||'')), 60000); const s=Math.round((Date.now()-t0)/1000);
     const tx=(cmdMsgs().slice(n0).find(m=>m.r==='bot' && /SUBIU-DE-NOVO/.test(m.text||''))||{}).text||cmdMsgs().slice(n0).map(m=>m.text||m.k).join(' | ');
     await ok('IA que trava na subida: o app sobe de novo sozinho e a resposta chega (sem esperar minutos)', /SUBIU-DE-NOVO/.test(tx) && s<40, s+' s · '+String(tx).slice(0,80)); }
+  // ═══ HISTÓRICO, COPIAR, MEMÓRIA E PROJETO (02/12, uso real: Comando travando com conversa longa; "esqueceu" ao trocar de projeto; tarefa no projeto errado)
+  { const ms=cmdMsgs(), n0=ms.length; for(let i=0;i<140;i++) ms.push(i%2?{ r:'bot', k:'md', text:'resposta de teste número '+i }:{ r:'you', text:'pergunta de teste número '+i }); CMD.mostra=0; const t0=performance.now(); cmdPaint(true); const ms1=performance.now()-t0; await sleep(150);
+    const log=document.getElementById('cmdLog'), conta=()=>log.querySelectorAll('.cmdmsg.you, .cmdmsg.bot').length, c1=conta(), mais=log.querySelector('[data-cmdmais]');
+    await ok('histórico: a tela desenha só as últimas 50 mensagens e oferece ver as anteriores', c1===50 && !!mais && /guardadas/.test(mais.textContent), 'na tela='+c1+' · guardadas='+ms.length+' · botão='+(mais?mais.textContent:'não tem')+' · pintou em '+Math.round(ms1)+' ms');
+    mais.click(); await sleep(150); await ok('histórico: "ver anteriores" mostra mais 50, sem perder nada', conta()===100 && ms.length===n0+140, 'na tela='+conta());
+    // copiar: toda mensagem tem o botão; o texto copiado é o da mensagem
+    let copiado=null; try{ Object.defineProperty(navigator, 'clipboard', { configurable:true, value:{ writeText:(t)=>{ copiado=t; return Promise.resolve(); } } }); }catch(_){ }
+    const bolhas=[...log.querySelectorAll('.cmdmsg.you, .cmdmsg.bot')], ultBot=bolhas[bolhas.length-1], ultVc=bolhas[bolhas.length-2];
+    ultBot.querySelector('.cmdcp').click(); const cpBot=copiado; ultVc.querySelector('.cmdcp').click(); const cpVc=copiado;
+    await ok('copiar: cada mensagem tem o botão e copia o texto dela', bolhas.every(b=>b.querySelector('.cmdcp')) && cpBot==='resposta de teste número 139' && cpVc==='pergunta de teste número 138', 'bot="'+cpBot+'" você="'+cpVc+'"');
+    ms.splice(n0); CMD.mostra=0; cmdPaint(true); await sleep(200); await R('SHOT comando-copiar'); await sleep(400);
+    // memória: UMA sessão pra conversa (não por projeto), e o que ficou sem resposta volta pro agente
+    await ok('memória: a sessão do agente é uma só, qualquer que seja o projeto aberto', cmdAgSidKey()==='cmdagsid' && !/repo|\//.test(cmdAgSidKey()), cmdAgSidKey());
+    { const m0=ms.length; ms.push({ r:'bot', k:'md', ag:true, text:'resposta completa anterior' }, { r:'you', text:'a tarefa foi criada no repo errado, o certo é o loja-api' }, { r:'sys', text:'interrompido quando o app fechou — peça de novo' }, { r:'you', text:'pode abrir no repo correto?' });
+      const N=cmdAgNovidades().join(' ¦ '); ms.splice(m0);
+      await ok('memória: mensagem que ficou sem resposta (app fechou no meio) volta pro agente', /ficou sem resposta\): a tarefa foi criada no repo errado/.test(N) && /interrompido quando o app fechou/.test(N) && !/resposta completa anterior/.test(N) && !/pode abrir no repo correto/.test(N), N.slice(0,220)); }
+    { const turno=cmdAgenteTurno({ pedido:'x', proj:'loja-web', projetos:['loja-web','loja-api'] }); await ok('projeto: o agente recebe quais projetos existem', /projetos nesta máquina: loja-web, loja-api/.test(turno)); }
+    // projeto: o cartão diz em qual projeto a tarefa vai nascer; projeto que não existe volta pra IA sem cartão
+    { const eraOn=CMDAG.on; CMDAG.on=true; try{ const args={ acao:'criar_demanda', titulo:'Selo de frete grátis no carrinho', texto:'Mostrar o selo de frete grátis no carrinho quando o pedido passa de 200 reais.', requisitos:['selo aparece acima de 200','some abaixo de 200','tem teste'] };
+        const pr=cmdAgFerramenta({ tool:'agir', args }); await until(()=>CMDAG.espera && !CMDAG.espera.done, 8000); await sleep(200); const card=[...document.querySelectorAll('#cmdLog .cmdmsg.bot')].pop().textContent.replace(/\s+/g,' ');
+        await ok('projeto: o cartão de criar tarefa diz em qual projeto ela vai nascer', new RegExp('no projeto '+pathBase(cmdRepo())).test(card), card.slice(0,150)); await R('SHOT projeto-no-cartao'); await sleep(300); cmdAgDecide('não'); await pr;
+        const n1=cmdMsgs().length, r=await cmdAgFerramenta({ tool:'agir', args:Object.assign({}, args, { projeto:'projeto-que-nao-existe' }) });
+        await ok('projeto: projeto que não existe volta pra IA com a lista, sem cartão', /NADA foi feito/.test(r) && /não existe projeto/.test(r) && /Projetos: /.test(r) && cmdMsgs().length===n1 && !CMDAG.espera, r.slice(0,150));
+        const r2=await cmdAgFerramenta({ tool:'agir', args:{ acao:'parar', tarefas:[(cmdRefs()[3]||{}).ref], projeto:'repo' } });
+        await ok('projeto: o campo projeto só vale pra criar tarefa', /NADA foi feito/.test(r2) && /só vale em criar_demanda/.test(r2), r2.slice(0,110));
+      } finally { CMDAG.on=eraOn; CMDAG.espera=null; cmdPaint(true); } } }
   // ═══ ANEXOS no chat do Comando (02/12): clipe, colar e arrastar; o agente recebe o arquivo na pasta dele; tarefa nova nasce com o anexo
   { const q=document.getElementById('cmdQ'), pendEl=()=>document.getElementById('cmdPend');
     await ok('anexos: o chat tem o clipe e a fila de anexos', !!document.getElementById('cmdAtt') && !!pendEl() && getComputedStyle(pendEl()).display==='none');

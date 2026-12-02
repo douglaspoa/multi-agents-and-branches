@@ -50,6 +50,7 @@ COMO VOCÊ TRABALHA
 - LINK: quando ela pedir o link/endereço de algo (PR, issue, branch), use ver "links" de cada tarefa e ESCREVA o endereço completo na resposta, como link markdown [PR #12](https://…). Nunca responda "o cartão já apareceu" no lugar do link, e nunca invente endereço: se a ferramenta não devolveu, diga que não tem.
 - PR DE TAREFA ENCERRADA: "abre o PR da X pra homol" com a X já encerrada/integrada → agir "pr_de_branch" (tarefas = X; alvo = o destino; texto = o nome da branch só se ela citou uma branch diferente da branch da tarefa — ex.: uma branch de correção aberta depois). Não diga que "não dá" nem empurre uma demanda nova pra isso. abrir_pr continua sendo o caminho da tarefa ABERTA (ele roda a verificação antes).
 - ANEXOS: quando a mensagem traz [ANEXOS DA PESSOA NESTA MENSAGEM], a pessoa te mandou print, PDF ou arquivo. Texto já vem inteiro; IMAGEM e PDF você ABRE com a ferramenta Read no caminho indicado ANTES de responder — nunca descreva nem suponha um anexo que não abriu. Diga o que viu nele e faça o que ela pediu com isso. Ao criar tarefa (criar_demanda) os anexos vão junto sozinhos, como referência pro agente. Pra mandar o anexo ao agente de uma tarefa (instruir, responder, pedir_alteracao), marque com_anexos = true. A ferramenta Read só serve pra esses anexos.
+- PROJETO (repositório): cada tarefa mora num projeto. O contexto diz qual está ABERTO e quais existem. Tarefa nova nasce no projeto aberto; se ela falou de outro projeto/repo, passe projeto = o nome dele em criar_demanda (o cartão mostra o projeto antes do sim). "Foi criada no projeto errado" / "abre essa no repo certo": leia a tarefa errada (ver tarefa) pra pegar título, objetivo e requisitos, chame criar_demanda com os MESMOS dados e projeto = o certo, e depois ofereça encerrar a do projeto errado — não peça pra ela repetir o que já disse.
 - ABRIR PRA ELA VER: quando ela pede pra ABRIR ou VER o código que a tarefa editou, use agir "abrir_codigo" (tarefas = a tarefa; alvo = nome ou pedaço do caminho, se ela disse qual). Pra imagem, print, prova, PDF, vídeo ou documento entregue, use agir "abrir_entrega" (alvo = nome do arquivo, ou "imagens"/"pdf"/"vídeo"). Pro app rodando, "abrir_ambiente"; pro celular, "abrir_simulador". Tudo abre numa aba do próprio Starfork (a tela muda pra ela) — diga o que abriu em uma frase. Se a ferramenta devolver uma lista perguntando qual, pergunte a ela.
 - Use os nomes das ações EXATAMENTE como estão na lista da ferramenta "agir" (ex.: anotar_memoria, ligar_skill, abrir_pr, mover_issue) — não invente variações.
 - RESPONDER x INSTRUIR: se a tarefa tem PERGUNTA ABERTA esperando a pessoa e o que ela disse responde a essa pergunta, use agir "responder" (texto = a resposta; com várias perguntas abertas, alvo = o número da pergunta que ela respondeu — uma chamada por pergunta). "instruir" é só pra mandar algo novo ao executor.
@@ -64,7 +65,7 @@ COMO VOCÊ FALA
 /** O que vai junto de cada mensagem da pessoa: o retrato do app agora. Puro. */
 function cmdAgenteTurno(o){ o=o||{};
   const A=(o.achados||[]).map(a=>`- [${a.tipo}] ${a.code||'(sem código)'} "${a.title}"${a.st?' — '+a.st:''}${a.who?' · '+a.who:''}${a.trecho?' · «'+a.trecho+'»':''}`);
-  const linhas=[`projeto aberto: ${o.proj||'—'}`, o.resumo?`tarefas: ${o.resumo}`:'', o.foco?`tarefa em foco (a última de que a conversa tratou): ${o.foco}`:'', o.esperando?`esperando a pessoa: ${o.esperando}`:'',
+  const linhas=[`projeto aberto: ${o.proj||'—'}`, (o.projetos||[]).length>1?`projetos nesta máquina: ${o.projetos.join(', ')}`:'', o.resumo?`tarefas: ${o.resumo}`:'', o.foco?`tarefa em foco (a última de que a conversa tratou): ${o.foco}`:'', o.esperando?`esperando a pessoa: ${o.esperando}`:'',
     (o.novidades||[]).length?'o que aconteceu no chat desde a sua última resposta:\n'+o.novidades.map(x=>'  '+x).join('\n'):'', A.length?'o que a busca achou pro que ela disse (do mais parecido pro menos):\n'+A.join('\n'):'a busca não achou nada parecido com o que ela disse (se precisar, use buscar com outras palavras)',
     (o.antes||[]).length?'conversa anterior neste chat (antes desta sessão):\n'+o.antes.map(x=>'  '+x).join('\n'):''].filter(Boolean);
   return `[CONTEXTO DO APP AGORA]\n${linhas.join('\n')}\n[/CONTEXTO]\n\n${o.pedido||''}`;
@@ -75,6 +76,7 @@ function cmdAgentePasso(a){ a=a||{}; const arr=x=>(Array.isArray(x)?x:(x?[x]:[])
   // "responder": alvo é o NÚMERO da pergunta. Se a IA pôs o código da tarefa em alvo, ele vai pro lugar certo.
   if(p.acao==='responder' && !p.tarefas.length && p.alvo && !/^\d{1,2}$/.test(p.alvo)){ p.tarefas=[p.alvo]; p.alvo=''; }
   if(a.com_anexos===true || a.com_anexos==='true') p.comAnexos=true;
+  if(a.projeto) p.projeto=String(a.projeto).replace(/\s+/g,' ').trim().slice(0,120);
   if(a.titulo) p.titulo=String(a.titulo).replace(/\s+/g,' ').trim().slice(0,90); const rq=arr(a.requisitos).map(x=>x.replace(/\s+/g,' ')).filter(x=>x.length>3).slice(0,12); if(rq.length || p.acao==='criar_demanda' || p.acao==='criar_issue') p.requisitos=rq;
   return p; }
 /** "sim"/"não" dito ou digitado enquanto um cartão de confirmação espera. Puro. → 'sim' | 'nao' | '' */
@@ -114,7 +116,9 @@ function cmdHtmlTexto(html, max){ let s=String(html||'');
 // @agente-puro-fim
 
 const CMDAG={ on:false, laco:0, fila:Promise.resolve(), msg:null, espera:null, semFerramentas:false };
-function cmdAgSidKey(){ return 'cmdagsid:'+cmdRepo(); }
+// UMA sessão pra conversa inteira. Era uma por projeto: trocar de projeto no meio da conversa retomava a sessão ANTIGA daquele
+// projeto e o agente "esquecia" tudo o que tinha acabado de combinar (02/12, uso real). A pasta do agente é fixa, então a sessão vale em qualquer projeto.
+function cmdAgSidKey(){ return 'cmdagsid'; }
 /** Uma mensagem do chat em texto pro agente — com mais detalhe que o resumo da conversa nos cartões que ele acabou de causar. */
 function cmdAgMsgTx(m){ if(!m) return '';
   if(m.k==='resultado') return ((m.itens||[]).length && (m.itens||[]).every(i=>!i.ok)?'NADA foi feito — não diga que fez. ':'')+(m.titulo||'Resultado')+': '+(m.itens||[]).map(i=>(i.code||'')+' '+(i.ok?'ok':'NÃO deu'+(i.nota?' ('+i.nota+')':''))).join('; ');
@@ -181,6 +185,12 @@ async function cmdAgFerramenta(req){ const a=req.args||{}, t=req.tool;
         return 'NADA foi feito: '+linhas.join('; ')+'. Diga isso à pessoa como está; NÃO troque por outra tarefa parecida. Se ela quer um PR da branch dessa tarefa pra outro destino (ex.: levar pra homol), a ação é pr_de_branch, que vale pra tarefa encerrada. Pra trabalho NOVO a partir dela, proponha criar_demanda com a encerrada como origem.'; }
       cmdAgAtividade((CMD_ACAO_TX[p.acao]||p.acao)+(p.alvos.length?' '+p.alvos.map(x=>x.code||x.ref).join(', '):p.alvo?' '+p.alvo:'')+'…');
       { const f=cmdAgFalta(p, p.alvos.length || (CMD_SEM_TAREFA.has(p.acao)?(p.tarefas||[]).length:0), CMD_ACOES[p.acao]); if(f) return f; }
+      // PROJETO: tarefa nova nasce no projeto ABERTO, a não ser que a IA diga outro — aí ele tem que existir, e o cartão mostra qual
+      if(p.projeto){ if(p.acao!=='criar_demanda') return 'NADA foi feito: o campo projeto só vale em criar_demanda. Pra agir em outro projeto, use trocar_projeto antes.';
+        const L=(typeof projects!=='undefined'&&projects)||[], q=cmdNorm(p.projeto), nome=x=>x.name||pathBase(x.path), pj=L.find(x=>cmdNorm(nome(x))===q)||L.find(x=>cmdNorm(pathBase(x.path))===q)||(q.length>=3?L.filter(x=>cmdNorm(nome(x)).includes(q)||cmdNorm(pathBase(x.path)).includes(q)):[]);
+        const um=Array.isArray(pj)?(pj.length===1?pj[0]:null):pj;
+        if(!um) return 'NADA foi feito: '+(Array.isArray(pj)&&pj.length>1?'mais de um projeto parecido com “'+p.projeto+'”: '+pj.map(nome).join(', ')+'. Pergunte qual.':'não existe projeto chamado “'+p.projeto+'” nesta máquina. Projetos: '+(L.map(nome).join(', ')||'nenhum')+'.');
+        if(um.path!==cmdRepo()){ p.repo=um.path; p.projNome=nome(um); } }
       // ANEXOS: tarefa nova nasce com o que a pessoa anexou; instrução/resposta/pedido de alteração levam quando a IA pede (com_anexos)
       if(typeof cmdAnexosVigentes==='function'){ const AT=cmdAnexosVigentes();
         if(p.acao==='criar_demanda'){ if(AT.length) p.anexos=AT; }
@@ -239,7 +249,9 @@ function cmdAgLaco(){ clearInterval(CMDAG.laco); CMDAG.laco=setInterval(()=>{ if
       await invoke('comando_ponte_responder',{ id:req.id, texto:String(texto) }).catch(()=>{}); cmdAgAtividade('pensando…'); }); }); }).catch(()=>{}); }, 200); }
 /** Frase curta lida em voz alta quando um cartão de confirmação aparece (a pessoa pode responder "sim" falando). */
 function cmdAgFalaConfirma(p){ if(!CMDV.on) return; const al=(p.alvos||[]).map(x=>x.code||x.ref).join(', '); cmdSpeak((CMD_ACAO_TX[p.acao]||p.acao)+(al?' '+al:p.titulo?': '+p.titulo:'')+'. Confirma?'); }
-function cmdAgNovidades(){ const ms=cmdMsgs(); let i=ms.length-2; const out=[]; for(;i>=0;i--){ const m=ms[i]; if(m.ag || m.r==='you') break; const tx=cmdAgMsgTx(m); if(tx) out.unshift(cmdUma(tx).slice(0,400)); } return out.slice(-6); }
+/** O que apareceu no chat desde a última resposta COMPLETA do agente — inclusive mensagens da pessoa que ficaram sem resposta
+ *  (turno interrompido porque o app fechou) e o aviso de interrupção. Sem isso ele retomava sem saber o que ela tinha acabado de pedir. */
+function cmdAgNovidades(){ const ms=cmdMsgs(); let i=ms.length-2; const out=[]; for(;i>=0 && out.length<10;i--){ const m=ms[i]; if(m.ag && m.r==='bot') break; const tx=m.r==='sys'?(m.text?'(aviso do app: '+m.text+')':''):m.r==='you'?'Pessoa (ficou sem resposta): '+String(m.text||''):cmdAgMsgTx(m); if(tx) out.unshift(cmdUma(tx).slice(0,400)); } return out; }
 /** A pessoa falou: o agente trabalha. Devolve false quando o agente não está disponível (o chamador usa o planejador). */
 async function cmdAgente(text){
   const ms=cmdMsgs(), sid=lsGet(cmdAgSidKey())||'', m={ r:'bot', k:'agente', ag:true, state:'wait', text:'', agora:'pensando…', acts:[], t0:Date.now() };
@@ -247,13 +259,13 @@ async function cmdAgente(text){
   let foco=''; try{ const ft=CMD.sel?cmdTask(CMD.sel):null; if(ft) foco=(cmdCode(ft)||ft.id)+' "'+cmdUma(mdTitle(ft.title||'')).slice(0,80)+'" — '+stLabel(taskSt(ft)); }catch(_){ }
   let resumo=''; try{ const c=cmdCounts(cmdTasks()); resumo=`${c.all} abertas · ${c.run} rodando · ${c.ask} esperando você · ${c.bad} paradas com erro · ${c.rev} prontas pra revisar`; }catch(_){ }
   try{ await Promise.race([cmdIssuesEnsure(), new Promise(r=>setTimeout(r, 1500))]); }catch(_){ }
-  const turno=cmdAgenteTurno({ pedido:text, proj:pathBase(cmdRepo()), resumo, foco, achados:cmdAchados(text), novidades:sid?cmdAgNovidades():[], antes:sid?[]:cmdMsgs().slice(-12,-2).map(cmdMsgTx).filter(Boolean).map(x=>cmdUma(x).slice(0,300)) });
+  const turno=cmdAgenteTurno({ pedido:text, proj:pathBase(cmdRepo()), projetos:((typeof projects!=='undefined'&&projects)||[]).map(x=>x.name||pathBase(x.path)).slice(0,30), resumo, foco, achados:cmdAchados(text), novidades:sid?cmdAgNovidades():[], antes:sid?[]:cmdMsgs().slice(-12,-2).map(cmdMsgTx).filter(Boolean).map(x=>cmdUma(x).slice(0,300)) });
   const fim=(ok)=>{ CMDAG.on=false; clearInterval(CMDAG.laco); CMDAG.msg=null; if(CMDAG.espera && !CMDAG.espera.done){ CMDAG.espera.done='nao'; } CMDAG.espera=null; CMD.busy=false; CMD.stopping=false; return ok; };
   const t0=Date.now();
   try{
     const bloco=CMD.turnoBloco||''; CMD.turnoBloco='';
     const chama=(pr, s)=>invoke('comando_agente',{ prompt:pr, system:cmdAgenteSys({ voz:CMDV.on }), acoes:cmdAgenteAcoes(CMD_ACOES), sessionId:s||'', model:aiClaudeModel()||'claude-sonnet-5' });
-    let r; try{ r=await chama(turno+bloco, sid); }catch(e){ const msg=String((e&&e.message)||e||''); if(sid && !CMD.stopping && !/AGENTE_STOPPED|AGENTE_SO_CLAUDE/.test(msg)){ lsSet(cmdAgSidKey(), ''); r=await chama(cmdAgenteTurno({ pedido:text, proj:pathBase(cmdRepo()), resumo, foco, achados:cmdAchados(text), antes:cmdMsgs().slice(-12,-2).map(cmdMsgTx).filter(Boolean).map(x=>cmdUma(x).slice(0,300)) })+bloco, ''); } else throw e; }
+    let r; try{ r=await chama(turno+bloco, sid); }catch(e){ const msg=String((e&&e.message)||e||''); if(sid && !CMD.stopping && !/AGENTE_STOPPED|AGENTE_SO_CLAUDE/.test(msg)){ lsSet(cmdAgSidKey(), ''); r=await chama(cmdAgenteTurno({ pedido:text, proj:pathBase(cmdRepo()), projetos:((typeof projects!=='undefined'&&projects)||[]).map(x=>x.name||pathBase(x.path)).slice(0,30), resumo, foco, achados:cmdAchados(text), antes:cmdMsgs().slice(-12,-2).map(cmdMsgTx).filter(Boolean).map(x=>cmdUma(x).slice(0,300)) })+bloco, ''); } else throw e; }
     if(CMDAG.semFerramentas) throw new Error('AGENTE_SEM_FERRAMENTAS');
     await CMDAG.fila; cmdAgPorUltimo(); if(r && r.sessionId) lsSet(cmdAgSidKey(), r.sessionId);
     m.k='md'; m.state='done'; m.text=String((r&&r.text)||'').trim()||'(sem resposta)'; delete m.agora; delete m.acts; m.ms=Date.now()-t0;
