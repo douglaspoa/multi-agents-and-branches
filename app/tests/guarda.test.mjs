@@ -1,6 +1,7 @@
 // Bloco "Guarda" da aba Revisão (Frente 2): `node --test app/tests/guarda.test.mjs`
 // Funções puras de 63-revisao-pr.js (@guarda-puro) — paridade do dispensar com src/guard.ts e o HTML do bloco.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -76,7 +77,7 @@ test('fiação: Revisão monta o bloco, dispensar usa askText (nunca window.conf
 });
 
 test('Rust: guard_dismiss registrado, assina com guard_sign e não rastreia em revisão de PR (kind review)', () => {
-  const lib = rd('../src-tauri/src/lib.rs');
+  const lib = rustDoApp();
   assert.match(lib, /\n\s+guard_dismiss,\n/);
   const fn = lib.slice(lib.indexOf('fn guard_dismiss('), lib.indexOf('/// Salva o arquivo editado na worktree.'));
   assert.match(fn, /guard_sign::dismiss\(/);

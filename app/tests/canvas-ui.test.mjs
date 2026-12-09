@@ -1,6 +1,7 @@
 // Canvas do workspace (spec-canvas-workspace) — UI: F1 "Subir ambiente" (cartão, passos, erro humano, detalhes só
 // sob pedido, mensagem pro agente) e a fiação (evento sem polling, comandos assíncronos, morre com a demanda).
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -59,7 +60,7 @@ test('fiação do ambiente: evento (sem polling), comandos assíncronos registra
   assert.match(amb, /window\.__TAURI__\.event\.listen\('env-progress'/);
   assert.ok(!/setInterval\(/.test(amb), 'sem laço');
   for (const c of ['env_detect', 'env_up', 'env_down', 'env_status']) assert.match(amb, new RegExp(`invoke\\('${c}'`), c);
-  const lib = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const lib = rustDoApp();
   const rs = readFileSync(new URL('../src-tauri/src/ambiente.rs', import.meta.url), 'utf8');
   for (const c of ['env_detect', 'env_up', 'env_down', 'env_status']) { assert.match(lib, new RegExp(`ambiente::${c},`), c + ' registrado'); assert.match(rs, new RegExp(`#\\[tauri::command\\(async\\)\\]\\npub fn ${c}`), c + ' assíncrono'); }
   assert.match(lib, /ambiente::kill_all\(\)/, 'sair do app mata os ambientes'); assert.match(lib, /std::thread::spawn\(ambiente::sweep_boot\)/, 'varredura no boot');
@@ -295,7 +296,7 @@ test('Navegador: site externo num webview nativo à parte, posicionado sobre o p
 });
 
 test('atalhos com o foco DENTRO do Navegador: chegam pelo menu do app (macOS) e não agem 2×', () => {
-  const lib = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const lib = rustDoApp();
   for (const id of ['sf-key:1', 'sf-key:2', 'sf-key:3', 'sf-key:w']) assert.ok(lib.includes(`"${id}"`), id);
   assert.match(lib, /Some\("CmdOrCtrl\+Backslash"\)/); assert.match(lib, /app\.emit_to\("main", "sf-key", k\)/);
   assert.ok(!/close_window/.test(cut(lib, 'fn app_menu', 'fn menu_key')), '⌘W fecha ABA, não a janela');

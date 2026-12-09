@@ -3,6 +3,7 @@
 // (fases, ondas, tarefas, tentativas, reprovações, custo, ações parar/continuar/relatório), início pelo Rust e
 // a aba registrada no padrão (VIEW_META/VIEW_OVERLAY/viewOpen, um dos jeitos da Nova demanda, overlays no HTML).
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -191,7 +192,7 @@ test('registrada no padrão: aba (não modal), fim de caminho da Fábrica (saiu 
   for (const id of ['pilotoOverlay', 'pilotoRunOverlay', 'pilBody', 'pilRunBody']) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(html, /<script src="js\/56-piloto\.js"><\/script>/);
   assert.match(html, /css\/90-piloto\.css/);
-  const lib = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const lib = rustDoApp();
   for (const c of ['autopilot_start', 'autopilot_status', 'autopilot_stop', 'autopilot_resume', 'autopilot_open_report']) assert.match(lib, new RegExp(`autopilot::${c},`));
 });
 

@@ -1,5 +1,6 @@
 // Comando (89-comando): o centralizador — intenção da frase, plano/decisões/caminho/arquivos lidos da sessão.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
@@ -228,7 +229,7 @@ test('caso real 12/11 (5): conferir NÃO escreve no terminal do agente; erro de 
   assert.ok(/O QUE VOCÊ JÁ RESPONDEU SOBRE ESTA TAREFA/.test(conf) && /lsSet\(cmdPvKey\(id\), JSON\.stringify\(mem\.slice\(-3\)\)\)/.test(conf) && !/--resume|aiCallResumeSafe/.test(conf), 'memória do porta-voz vai no pedido; ele não grava sessão');
   assert.ok(/case 'perguntar': cmdConferir\(it\.id, it\.text\)/.test(JS) && /case 'perguntar-direto': cmdAskAgent/.test(JS), 'perguntar = conferir; escrever no terminal só pelo botão "Perguntar direto ao agente"');
   assert.match(C.cmdPlanPrompt({ refs:[], pedido:'x' }), /DOIS agentes: o executor \(trabalha\) e o porta-voz \(só lê e responde\)/);
-  const RS = read('../src-tauri/src/lib.rs') + read('../src-tauri/src/comando.rs'); // o lado Rust do Comando saiu do lib.rs (comando.rs)
+  const RS = rustDoApp() + read('../src-tauri/src/comando.rs'); // o lado Rust do Comando saiu do lib.rs (comando.rs)
   const pv = RS.slice(RS.indexOf('fn comando_portavoz_inner('), RS.indexOf('fn comando_portavoz_inner(') + 2600);
   assert.ok(/comando_portavoz,/.test(RS) && /comando_portavoz_stop,/.test(RS) && /Read,Grep,Glob,LS,Bash\(git log:\*\)/.test(pv) && /current_dir\(&wt\)/.test(pv) && !/"--resume"/.test(pv) && /--no-session-persistence/.test(pv) && /--setting-sources/.test(pv) && !/Edit|Write/.test(pv), 'porta-voz: só leitura, sem gravar sessão e sem os ganchos da pasta da tarefa');
   const TR = read('../src-tauri/src/term.rs');

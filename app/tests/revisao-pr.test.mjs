@@ -1,6 +1,7 @@
 // Abas Revisão (por requisito) e PR ("pronto pra integrar?"): `node --test app/tests/revisao-pr.test.mjs`
 // Funções puras de 63-revisao-pr.js (@revpr-puro) + o diffHunks de 20-workspace-tarefa.js (o mesmo parser da tela).
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -144,8 +145,8 @@ test('fiação: script e css no index, despacho da Revisão, merge passa pelos p
   const pr = rd('../src/js/21-pull-request.js');
   assert.match(pr, /async function mergePr\(taskId\)\{[\s\S]{0,900}return aprovarTarefa\(taskId\);/);
   assert.doesNotMatch(src, /window\.confirm|[^.\w]confirm\(/);
-  assert.match(rd('../src-tauri/src/lib.rs'), /#\[tauri::command\(async\)\]\nfn review_state_set/);
-  assert.match(rd('../src-tauri/src/lib.rs'), /#\[tauri::command\(async\)\]\nfn review_state_get/);
+  assert.match(rustDoApp(), /#\[tauri::command\(async\)\]\nfn review_state_set/);
+  assert.match(rustDoApp(), /#\[tauri::command\(async\)\]\nfn review_state_get/);
 });
 
 // ---- a régua do merge de verdade (prvGates → prvMergeWhy), com o modelo da tarefa simulado ----

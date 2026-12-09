@@ -1,6 +1,7 @@
 // PLANO GRÁTIS — revisão adversarial da F1: um teste por correção.
 // `node --test app/tests/plano-gratis-revisao.test.mjs`
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -105,7 +106,7 @@ test('5 · mesmo nome no cofre: a pergunta avisa, o valor do computador vai pro 
   // pura: só conflita valor DIFERENTE; a junção não duplica nome
   assert.deepEqual([...C.ctx.secretsConflicts('A_KEY=1\nB_KEY=2\n', [{ name: 'A_KEY', value: '1' }, { name: 'B_KEY', value: '9' }])], ['B_KEY=2']);
   assert.deepEqual([...C.ctx.secretsMergeLines(['A_KEY=1'], ['A_KEY=2', 'C_KEY=3'])], ['A_KEY=2', 'C_KEY=3']);
-  assert.match(readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8'), /fn write_llm_env_stash\(content: String\)[\s\S]*from_mode\(0o600\)/);
+  assert.match(rustDoApp(), /fn write_llm_env_stash\(content: String\)[\s\S]*from_mode\(0o600\)/);
 });
 
 test('11 · adopt-local: uma pergunta por conta — syncs concorrentes não empilham e a resposta é reusada', async () => {
@@ -127,7 +128,7 @@ test('11 · adopt-local: uma pergunta por conta — syncs concorrentes não empi
 });
 
 test('6 · updater público: comando Rust sem URL, --max-time, tamanho do manifesto, codesign e o mesmo time do app em execução', () => {
-  const rs = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const rs = rustDoApp();
   const pub = cut(rs, 'fn apply_update_public(size: u64) -> Result<bool, String> {', '\n}\n');
   assert.doesNotMatch(cut(rs, '#[tauri::command(async)]\nfn apply_update_public', '{'), /url/i, 'nenhum parâmetro de URL');
   assert.match(rs, /const UPD_PUB_ZIP: &str = "https:\/\/github\.com\/douglaspoa\/multi-agents-and-branches\/releases\/latest\/download\/Starfork-portable\.zip";/);

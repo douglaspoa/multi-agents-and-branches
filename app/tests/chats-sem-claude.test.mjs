@@ -3,6 +3,7 @@
 // (aiCallResumeSafe reenvia o histórico quando a sessão de QUALQUER motor some; o gateway manda sempre) e a
 // fiação das telas no Rust (cada chat escolhe o motor antes de montar os argumentos do claude).
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -102,7 +103,7 @@ test('nenhum motor pronto → erro humano apontando a escolha da IA (Ajustes ›
 });
 
 test('Rust: cada chat escolhe o motor ANTES dos argumentos do claude; os não-Claude vão pro chat_turn (só-leitura)', () => {
-  const lib = rs('lib.rs');
+  const lib = rustDoApp();
   // ai_chat/project_chat viraram envelopes (log do passo que falhou, bug 21/10): o corpo de verdade é o *_inner
   const body = (name) => lib.includes(`fn ${name}_inner(`) ? cut(lib, `fn ${name}_inner(`, '\n}\n') : cut(lib, `fn ${name}(`, '\n}\n');
   for (const [name, marker] of [['ai_chat', 'PLANNER_STOPPED'], ['project_chat', 'PROJECT_CHAT_STOPPED'], ['issue_chat', 'ISSUE_CHAT_STOPPED'], ['ai_orchestrate_chat', 'ORQ_CHAT_STOPPED'], ['ai_orchestrate', 'ORQ_PLAN_STOPPED']]) {

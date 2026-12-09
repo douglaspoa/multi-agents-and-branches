@@ -3,6 +3,7 @@
 // Aqui: o catálogo separa as causas reais, o `invoke` recupera sozinho quando o backend está sem o projeto
 // (harness headless: o trecho REAL do 10-core rodando contra um backend falso) e o mesmo erro não empilha.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -138,7 +139,7 @@ test('harness headless: boot/conta deixou o backend sem projeto → o 1º snapsh
 test('conta: o Rust reabre o projeto ao voltar a sessão e a tela redesenha; o seletor novo troca pelo mesmo switchProject', () => {
   const esc = read('40-conta-escopo.js');
   assert.match(esc, /if\(r && r\.restored && r\.active\)\{ lsSet\('lastRepo', r\.active\); await acctAfterSwitch\(\); \}/);
-  const rs = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const rs = rustDoApp();
   const spu = cut(rs, 'fn set_projects_user(', '\n}\n');
   assert.match(spu, /active_for_user\(active\.as_deref\(\), u\.as_deref\(\), &f, &vis\)/);
   assert.match(spu, /"restored": restored/);

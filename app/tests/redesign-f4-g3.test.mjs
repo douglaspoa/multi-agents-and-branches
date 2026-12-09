@@ -2,6 +2,7 @@
 // Puro sempre que dá (trechos @…-puro de 67-ajustes, 52-erros, 06-carregamento, 00-util); o resto confere a fonte.
 // Cobre: busca e filtro de Ajustes, rotas antigas (conta/env/cfg → Ajustes), e um teste por bug do inventário da área.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -244,7 +245,7 @@ test('chaves de modelo: só em Ajustes › IA e modelos (Conta e Issues não tê
   assert.match(aj, /\{ id:'gemini'[\s\S]*\{ id:'opencode'/, 'Gemini e OpenCode têm cartão');
   assert.match(aj, /invoke\('term_ai_bins'\)/, 'estado real pelo mesmo resolvedor do terminal');
   assert.doesNotMatch(aj, /ainda não existe no app|a confirmar|Seletor de IA único<\/h3>/, 'sem conteúdo de mock em produção');
-  assert.match(read('../src-tauri/src/lib.rs'), /fn term_ai_bins\(\) -> serde_json::Value \{[\s\S]*bin_resolve::resolve_cached\(n,/);
+  assert.match(rustDoApp(), /fn term_ai_bins\(\) -> serde_json::Value \{[\s\S]*bin_resolve::resolve_cached\(n,/);
 });
 
 test('index.html: carrega 67-ajustes.js depois da Central e o 99-ajustes.css; o modal "Padrões de demanda" saiu', () => {

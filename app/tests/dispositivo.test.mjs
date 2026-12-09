@@ -3,6 +3,7 @@
 // evento, leitura do /stream, codec do SPS, a MENSAGEM da marcação (o que o agente recebe) — e a fonte: painel docado
 // (não modal), espelho só com o painel visível, nada de quadro pelo Tauri.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -10,7 +11,7 @@ const src = readFileSync(new URL('../src/js/57-dispositivo.js', import.meta.url)
 const html = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
 const ws = readFileSync(new URL('../src/js/20-workspace-tarefa.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/css/91-dispositivo.css', import.meta.url), 'utf8');
-const lib = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+const lib = rustDoApp();
 const slice = (from, to) => { const a = src.indexOf(from); const b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, 'trecho não encontrado: ' + from); return src.slice(a, b); };
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const escA = (s) => esc(s).replace(/"/g, '&quot;');

@@ -3,6 +3,7 @@
 // entra no .app do dono (antes de assinar) e NUNCA no portable dos colegas; o pacote diz de
 // qual commit veio; as recusas chegam inteiras e em pt-BR no diálogo.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, rmSync, realpathSync, cpSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -106,7 +107,7 @@ test('recusas do publish_release chegam inteiras e sem cair num erro de catálog
   const ctx = { window: { addEventListener: noop }, document: { getElementById: () => null, addEventListener: noop },
     localStorage: { getItem: () => null, setItem: noop }, navigator: { platform: 'MacIntel', userAgent: '' }, console };
   vm.createContext(ctx); vm.runInContext(util, ctx);
-  const rs = read('app/src-tauri/src/release.rs') + read('app/src-tauri/src/lib.rs').match(/fn publish_release[\s\S]*?\n}\n/)[0];
+  const rs = read('app/src-tauri/src/release.rs') + rustDoApp().match(/fn publish_release[\s\S]*?\n}\n/)[0];
   const msgs = [...rs.matchAll(/"((?:[^"\\]|\\.)*?(?:rode scripts\/|merge na main|publique de novo)(?:[^"\\]|\\.)*?)"/g)].map(m => m[1]);
   assert.ok(msgs.length >= 10, `achou ${msgs.length} recusas`);
   for (const m of msgs) {

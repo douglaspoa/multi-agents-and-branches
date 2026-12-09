@@ -3,6 +3,7 @@
 // numa amostra (candidatas, preço em faixa + teto, nunca "melhorou") e a persona sugerida (cartão sem "só no projeto").
 // `node --test app/tests/`.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -237,7 +238,7 @@ test('piloto automático: a política vai junto e o portão obrigatório recusa 
 });
 
 test('contrato JS ↔ Rust dos comandos novos (nome dos parâmetros e registro)', () => {
-  const lib = readFileSync(root('app/src-tauri/src/lib.rs'), 'utf8');
+  const lib = rustDoApp();
   const am = readFileSync(root('app/src-tauri/src/amostra.rs'), 'utf8');
   const lr = readFileSync(root('app/src-tauri/src/learn.rs'), 'utf8');
   const ap = readFileSync(root('app/src-tauri/src/autopilot.rs'), 'utf8');

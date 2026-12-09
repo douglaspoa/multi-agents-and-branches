@@ -1,6 +1,7 @@
 // APROVAR numa ação + painel de provas + fila "Para aprovar" (80-aprovar, mock do épico aprovado em 15/10).
 // `node --test app/tests/aprovar.test.mjs`
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
@@ -232,7 +233,7 @@ test('encerrar: usa o status que o app já tem (cancelled + flag closed), close_
   // em todo lugar: painel de provas (fila, Central, épico, Revisão), Meu trabalho e o ⋯ da tarefa
   assert.match(JS, /data-ap="encerrar"/); assert.match(JS, /if\(k==='encerrar'\) return void encerrarTarefa/);
   assert.match(read('js/22-quadro-fluxo.js'), /item\('Encerrar sem entregar…', \(\)=>encerrarTarefa\(taskId/);
-  const RS = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const RS = rustDoApp();
   assert.match(RS, /fn close_pr\(/); assert.match(RS, /"pr", "close", &branch\]/); assert.ok(!/fn close_pr[\s\S]{0,600}--delete-branch/.test(RS));
   assert.match(RS, /\n\s+close_pr,\n/);
 });

@@ -7,7 +7,7 @@ detalhe da tarefa (reivindicações, diff, log) e o barramento de coordenação.
 
 - **Tauri v2** → no macOS usa o **WKWebView do sistema** (mesmo motor do Safari), binário
   pequeno, feel nativo. Multiplataforma de graça quando quisermos ligar Windows/Linux.
-- **Backend Rust** (`src-tauri/src/lib.rs`) lê o SQLite via `rusqlite` (read-only) e expõe
+- **Backend Rust** (`src-tauri/src/lib.rs` + um módulo por assunto em `src-tauri/src/`) lê o SQLite via `rusqlite` (read-only) e expõe
   os comandos `set_repo`, `snapshot_stamp`, `snapshot` (entre outros).
 - **Frontend** (`src/index.html`) é 100% offline (sem Google Fonts), poll de `snapshot_stamp()`
   a cada 1s; `snapshot()` inteiro só quando o carimbo muda (ou a cada 3s).
@@ -98,7 +98,30 @@ app/
     capabilities/default.json
     icons/icon.png
     build.rs
-    src/lib.rs              comandos (snapshot, new_task, talk_task, import_attachment, …)
+    src/lib.rs              a casca: estado do app, chats de IA, terminal, prévia e o registro de TODOS os comandos
+    src/ajustes.rs             as preferências guardadas em ~/.constellation/settings.json e a política do time.
+    src/ambiente_ia.rs         o que está instalado nesta máquina (claude, codex, gh…), o teste de conexão e a statusline.
+    src/anexos.rs              o que a pessoa anexa nos chats e nas tarefas: importar, descrever (tipo, texto, miniatura) e
+    src/apns.rs                o push de verdade pro iPhone, com o app fechado.
+    src/artefatos.rs           os documentos e as provas que o agente produz, e tudo o que a tela lê deles.
+    src/atualizacao.rs         achar versão nova, baixar, conferir assinatura e trocar o app instalado.
+    src/catalogo.rs            a configuração de agentes e fluxos: ler, salvar, reverter e restaurar.
+    src/chat_projeto.rs        a IA que responde perguntas lendo o código do projeto (só leitura).
+    src/comando.rs             o assistente pessoal do Starfork, lado Rust (extraído do lib.rs em 09/12: primeiro corte do 
+    src/entrega.rs             salvar os entregáveis de uma tarefa numa pasta escolhida pela pessoa.
+    src/higiene.rs             quanto cada tarefa ocupa em disco e a limpeza das pastas (.cardume, worktrees).
+    src/projetos.rs            a lista de projetos do app (seletor multi-projeto): abrir, trocar, clonar, visão geral.
+    src/pull_requests.rs       tudo o que o app faz com PR no GitHub via gh: abrir, ler estado, checagens, comentários, int
+    src/repo_remoto.rs         de qual repositório do GitHub esta pasta é, e a identidade que disso sai.
+    src/revisao_arquivos.rs    abrir, editar e salvar os arquivos que a tarefa mexeu; diff por arquivo.
+    src/sistema.rs             apagar uma tarefa, o log da janela (web_log) e os atalhos pros Ajustes do macOS.
+    src/skills.rs              a biblioteca de habilidades: listar, ligar e desligar, criar e importar.
+    src/snapshot.rs            a fotografia do estado do projeto que a tela lê a cada atualização.
+    src/tarefas.rs             criar, iniciar, responder, retrabalhar, reordenar e marcar o estado de uma tarefa.
+    src/tracker.rs             a conexão genérica com o tracker do time (Jira, Linear, GitHub…) por conector declarativo.
+    src/verificacao.rs         o portão de checagens do projeto (testes, lint, tipos, build) e a leitura do selo do motor.
+    (cada módulo acima faz `use super::*` e o lib.rs faz `use modulo::*`: um item `pub(crate)` vale em todo o app;
+     comando novo entra no módulo do assunto e no `generate_handler!` do lib.rs, pelo nome simples)
     src/main.rs
 ```
 
