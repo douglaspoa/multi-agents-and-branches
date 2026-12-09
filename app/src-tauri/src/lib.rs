@@ -5105,6 +5105,7 @@ pub fn run() {
             vigia::vigia_varrer,
             vigia::vigia_revisar,
             vigia::vigia_parar,
+            vigia::vigia_relatorio_salvar,
             vigia::vigia_comentar,
             comando_anexos,
             pendencias_ler,

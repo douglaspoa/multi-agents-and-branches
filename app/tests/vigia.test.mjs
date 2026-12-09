@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../src/js/88-vigia.js', import.meta.url), 'utf8');
-const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_TETO_DIA };')();
+const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_TETO_DIA, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena };')();
 const A = [
   { gravidade: 'critica', tipo: 'seguranca', titulo: 'SQL montado com texto do usuário', arquivo: 'src/pedidos.ts', linha: 42, explicacao: 'O filtro entra direto na consulta.', confirmado: true, prova: 'node .vigia-prova/sql.js → devolveu pedidos de outro cliente', correcao: 'Use parâmetros ($1).' },
   { gravidade: 'media', tipo: 'qualidade', titulo: 'Erro engolido no catch', arquivo: 'src/frete.ts', linha: 10, explicacao: 'O catch vazio esconde a falha.', confirmado: false, prova: '', correcao: 'Propague o erro.' },
@@ -48,4 +48,89 @@ test('repositório colado: dono/repo ou o endereço do GitHub — e mais nada', 
   assert.equal(V.vgSlug(' https://github.com/minha-org/loja-web/pull/31 '), 'minha-org/loja-web');
   assert.equal(V.vgSlug('git@github.com:minha-org/loja-web.git'), 'minha-org/loja-web');
   for (const ruim of ['', 'loja-web', 'a/b/c', '../etc', 'a/b;rm -rf', 'https://gitlab.com/a/b', 'a b/c']) assert.equal(V.vgSlug(ruim), '', ruim);
+});
+
+const LISTA = [PR,
+  { slug: 'minha-org/loja-web', number: 12, title: 'Ajuste no rodapé', autor: 'bruno', base: 'main', estado: 'pronto', revisadoEm: 1, revisadoSha: '1112223334', achados: [], resumo: 'Só troca texto.' },
+  { slug: 'minha-org/loja-web', number: 14, title: 'Carrinho novo', autor: 'ana', base: 'develop', estado: 'fila' },
+  { slug: 'minha-org/loja-api', number: 312, title: 'Paginação dos pedidos', autor: 'caio', base: 'main', estado: 'erro', erro: 'x' }];
+
+test('pesquisa: por número, por repositório#número, pelo endereço, por palavra do título/autor/arquivo', () => {
+  const n = (q) => V.vgBusca(LISTA, q).map(p => p.number);
+  assert.deepEqual(n(''), [31, 12, 14, 312]);
+  assert.deepEqual(n('#31'), [31], 'com # é o número exato');
+  assert.deepEqual(n('12'), [12], 'número solto: exato (312 não entra só por conter 12)');
+  assert.deepEqual(n('minha-org/loja-web#14'), [14]);
+  assert.deepEqual(n('https://github.com/Minha-Org/loja-api/pull/312/files'), [312]);
+  assert.deepEqual(n('carrinho'), [14]); assert.deepEqual(n('ANA'), [14]); assert.deepEqual(n('BRUNO rodapé'), [12]); assert.deepEqual(n('loja-web ana'), [14], 'todas as palavras têm que bater');
+  assert.deepEqual(n('pedidos.ts'), [31], 'acha pelo arquivo de um achado'); assert.deepEqual(n('develop'), [14]);
+  assert.deepEqual(n('não existe'), []);
+});
+
+test('filtro de estado e quantas revisões cabem nas 4 vagas', () => {
+  const n = (f) => V.vgFiltra(LISTA, f).map(p => p.number);
+  assert.deepEqual(n('todos'), [31, 12, 14, 312]); assert.deepEqual(n('achados'), [31]); assert.deepEqual(n('graves'), [31]); assert.deepEqual(n('espera'), [14, 312]);
+  assert.equal(V.VG_VAGAS, 4);
+  assert.equal(V.vgCabem(0, 7), 4); assert.equal(V.vgCabem(3, 7), 1); assert.equal(V.vgCabem(4, 7), 0); assert.equal(V.vgCabem(1, 2), 2); assert.equal(V.vgCabem(9, 2), 0);
+});
+
+test('relatório: resumo, tabela dos PRs, achados do mais grave pro menos, só o que ficou marcado', () => {
+  const md = V.vgRelatorio(LISTA, { 'minha-org/loja-web#31': [0, 1] }, '2026-12-09 15:30');
+  assert.match(md, /^# Vigia de PRs — problemas encontrados/);
+  assert.match(md, /Gerado em 2026-12-09 15:30 · 2 PRs revisados · 2 achados \(1 crítica, 1 média; 1 com prova executada\)/);
+  assert.match(md, /\| minha-org\/loja-web #31 \| Filtro por cliente \| \? \| 2 \| crítica \|/); assert.match(md, /\| minha-org\/loja-web #12 \| Ajuste no rodapé \| bruno \| 0 \| nada encontrado \|/);
+  assert.ok(md.indexOf('### 1. [crítica · segurança] SQL montado') < md.indexOf('### 2. [média · qualidade] Erro engolido'));
+  assert.doesNotMatch(md, /Promise sem await/, 'o achado desmarcado fica de fora');
+  assert.match(md, /`src\/pedidos\.ts:42` · provado \(a prova rodou\)/); assert.match(md, /suspeita \(não foi executada\)/); assert.match(md, /\*\*Como corrigir:\*\*/);
+  assert.match(md, /Nada encontrado neste PR\./);
+  assert.match(md, /## Ainda não revisados\n\n- minha-org\/loja-web #14 — Carrinho novo\n- minha-org\/loja-api #312/);
+  assert.match(md, /pode haver falso positivo/);
+  const um = V.vgRelatorio([PR], {}, ''); assert.doesNotMatch(um, /\| PR \| Título/, 'um PR só: sem tabela'); assert.match(um, /Promise sem await/, 'sem marcação: entram todos');
+  assert.equal(V.vgRelNome([PR], '2026-12-09 15:30'), 'vigia-loja-web-pr31-202612091530'); assert.equal(V.vgRelNome(LISTA, '2026-12-09 15:30'), 'vigia-4-prs-202612091530');
+});
+
+// A fila de verdade (o trecho da tela), com um motor falso que só termina quando o teste manda.
+function fila(prs) {
+  const pend = {}, log = [];
+  const stubs = `const VG={ prs:PRS, rodando:{}, espera:[], sel:{}, aberto:{} }; const VG_VAGAS=4; let pico=0;
+    const vgChave=p=>p.slug+'#'+p.number, vgPr=k=>VG.prs.find(x=>vgChave(x)===k)||null, vgNRodando=()=>Object.keys(VG.rodando).length, vgSelecionados=()=>VG.prs.filter(p=>VG.sel[vgChave(p)]);
+    const vgErro=e=>String((e&&e.message)||e||''), vgContaUma=()=>{ LOG.push('conta'); }, vgPaint=()=>{ pico=Math.max(pico, vgNRodando()); }, toast=(t)=>LOG.push('toast:'+t), showErr=()=>{}, pushNotif=()=>{}, nPl=(n,a,b)=>n+' '+(n===1?a:b);
+    const invoke=(cmd,a)=>{ if(cmd==='vigia_parar'){ LOG.push('parar:'+a.chave); return Promise.resolve(true); } LOG.push('revisa:'+a.slug+'#'+a.number+'@'+a.vaga); return new Promise((ok,no)=>{ PEND[a.slug+'#'+a.number]={ ok, no, vaga:a.vaga }; }); };`;
+  const puro = src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')), tela = src.slice(src.indexOf('// @vigia-fila-inicio'), src.indexOf('// @vigia-fila-fim'));
+  const F = new Function('PRS', 'PEND', 'LOG', 'setTimeout', puro.replace('const VG_VAGAS = 4;', '') + stubs + tela + '\nreturn { VG, vgEnfileira, vgRevisarMarcados, vgRevisarAgora, vgParar, pico:()=>pico };')(prs, pend, log, (f) => { f(); });
+  return { ...F, pend, log };
+}
+const tique = () => new Promise(r => setImmediate(r));
+const SEIS = () => [1, 2, 3, 4, 5, 6].map(n => ({ slug: 'o/r', number: n, title: 'PR ' + n, estado: 'fila' }));
+
+test('fila: 6 PRs marcados → 4 começam, cada um numa vaga; quando um termina, o próximo entra; nunca mais de 4', async () => {
+  const prs = SEIS(), f = fila(prs); prs.forEach(p => { f.VG.sel['o/r#' + p.number] = true; });
+  f.vgRevisarMarcados(); await tique();
+  assert.deepEqual(Object.keys(f.pend).sort(), ['o/r#1', 'o/r#2', 'o/r#3', 'o/r#4']); assert.deepEqual(Object.values(f.pend).map(x => x.vaga).sort(), [0, 1, 2, 3], 'uma vaga pra cada');
+  assert.equal(f.VG.espera.length, 2);
+  f.pend['o/r#2'].ok({ slug: 'o/r', number: 2, estado: 'pronto', achados: [] }); await tique();
+  assert.ok(f.pend['o/r#5'], 'o 5º entrou quando o 2º acabou'); assert.equal(f.pend['o/r#5'].vaga, 1, 'na vaga que ficou livre'); assert.equal(f.VG.prs[1].estado, 'pronto');
+  f.pend['o/r#1'].no(new Error('caiu a rede')); await tique();
+  assert.equal(f.VG.prs[0].estado, 'erro'); assert.match(f.VG.prs[0].erro, /caiu a rede/); assert.ok(f.pend['o/r#6'], 'erro de um não trava a fila');
+  for (const k of ['o/r#3', 'o/r#4', 'o/r#5', 'o/r#6']) f.pend[k].ok({ slug: 'o/r', number: +k.split('#')[1], estado: 'pronto', achados: [] });
+  await tique(); await tique();
+  assert.deepEqual(f.VG.rodando, {}); assert.equal(f.VG.espera.length, 0); assert.equal(f.pico(), 4, 'o máximo ao mesmo tempo foi 4');
+  assert.ok(!f.log.includes('conta'), 'revisão pedida pela pessoa não gasta o teto automático do dia');
+});
+
+test('fila: o mesmo PR não entra duas vezes; parar esvazia a espera; PR mergeado no meio some; automático conta no teto', async () => {
+  const prs = SEIS(), f = fila(prs);
+  assert.equal(f.vgEnfileira(['o/r#1', 'o/r#1', 'o/r#99'], false), 1, 'repetido e inexistente ficam de fora'); await tique();
+  assert.equal(f.vgEnfileira(['o/r#1'], true), 0, 'já está rodando');
+  f.vgEnfileira(['o/r#2', 'o/r#3', 'o/r#4', 'o/r#5', 'o/r#6'], false); await tique();
+  assert.equal(f.VG.espera.length, 2); f.vgParar(); assert.equal(f.VG.espera.length, 0); assert.ok(f.log.includes('parar:null'));
+  f.pend['o/r#1'].ok({ slug: 'o/r', number: 1, estado: 'pronto', achados: [] }); await tique(); assert.ok(f.log.includes('conta'));
+  f.pend['o/r#2'].no('VIGIA_STOPPED'); await tique(); assert.equal(f.VG.prs.find(p => p.number === 2).estado, 'fila', 'parado volta pra fila, sem erro');
+  f.pend['o/r#3'].no('VIGIA_FECHADO'); await tique(); assert.ok(!f.VG.prs.some(p => p.number === 3), 'mergeado durante a revisão sai da lista');
+  f.pend['o/r#4'].no('VIGIA_CHEIO'); await tique(); assert.ok(f.log.filter(l => l.startsWith('revisa:o/r#4')).length >= 2, 'motor sem vaga: tenta de novo, não vira erro');
+});
+
+test('ordem da lista: pelo número do PR, do maior pro menor', () => {
+  assert.deepEqual(V.vgOrdena(LISTA).map(p => p.number), [312, 31, 14, 12]);
+  assert.deepEqual(V.vgOrdena([{ slug: 'b/x', number: 7 }, { slug: 'a/x', number: 7 }, { slug: 'a/x', number: 70 }]).map(p => p.slug + '#' + p.number), ['a/x#70', 'a/x#7', 'b/x#7']);
 });

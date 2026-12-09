@@ -331,7 +331,7 @@ try{
       { slug:'minha-org/loja-web', number:15, title:'Rascunho do checkout', autor:'ana', base:'main', headSha:'333', estado:'rascunho', rascunho:true, updatedAt:'2026-12-09T09:00:00Z' }];
     VG.aberto={ 'minha-org/loja-api#31':true }; VG.html=''; vgPaint(); await sleep(300);
     const cards=[...pg.querySelectorAll('.vgpr')], t=pg.textContent.replace(/\s+/g,' ');
-    await ok('vigia: os PRs aparecem com o selo certo, o mais grave primeiro', cards.length===4 && /#31/.test(cards[0].textContent) && /2 achados · pior: crítica/.test(t) && /nada encontrado/.test(t) && /na fila/.test(t) && /rascunho — espera ficar pronto/.test(t), cards.map(c=>c.querySelector('.vgselo').textContent).join(' | '));
+    await ok('vigia: os PRs aparecem com o selo certo, do número maior pro menor', cards.length===4 && cards.map(c=>(c.querySelector('.vgnum')||{}).textContent).join(',')==='#31,#15,#14,#12' && /2 achados · pior: crítica/.test(t) && /nada encontrado/.test(t) && /na fila/.test(t) && /rascunho — espera ficar pronto/.test(t), cards.map(c=>c.querySelector('.vgselo').textContent).join(' | '));
     await ok('vigia: o achado mostra gravidade, arquivo e linha, se foi provado, a prova e a correção', /provado/.test(t) && /suspeita/.test(t) && /src\/relatorios\.js:9/.test(t) && /arquivo marcador criado pela injeção\? true/.test(t) && /Como corrigir/.test(t) && /só leitura|rodando provas/.test(t));
     await sleep(200); await R('SHOT vigia'); await sleep(500);
     /* comentar: abre o texto pra conferir, só com os achados marcados; nada vai pro GitHub sem o "sim" */
@@ -346,6 +346,36 @@ try{
     /* rodar provas: ligar pede confirmação explicando o risco */
     let aviso=''; askYes=async(m)=>{ aviso=m; return false; }; const cb=pg.querySelector('[data-vgrodar="0"]'); cb.checked=true; cb.dispatchEvent(new Event('change', { bubbles:true })); await sleep(300); askYes=askOrig;
     await ok('vigia: ligar "rodar provas" avisa que é código de terceiros rodando na máquina, e o "não" mantém desligado', /EXECUTAR código dos PRs/.test(aviso) && /confia em quem abre PR/.test(aviso) && VG.cfg.repos[0].rodar===false, aviso.slice(0,80));
+    /* vários PRs (09/12): marcar, pesquisar, filtrar, revisar em fila de 4, relatório e PR mergeado saindo */
+    const cardsN=()=>pg.querySelectorAll('.vgpr').length, digita=async(v)=>{ const q=document.getElementById('vgBusca'); q.focus(); q.value=v; q.dispatchEvent(new Event('input', { bubbles:true })); await sleep(200); };
+    await digita('carrinho'); const b1=cardsN(), foco1=document.activeElement && document.activeElement.id; await digita('#31'); const b2=cardsN(), t2=pg.querySelector('.vgpr').textContent; await digita('minha-org/loja-web#12'); const b3=cardsN(); await digita('nada disso existe'); const b4=cardsN(), vazio=/Nenhum PR bate com a pesquisa/.test(pg.textContent); await digita('');
+    await ok('vigia: pesquisar por palavra, por #número e por repositório#número mostra só o PR certo, sem perder o foco do campo', b1===1 && foco1==='vgBusca' && b2===1 && /#31/.test(t2) && b3===1 && b4===0 && vazio && cardsN()===4, [b1,foco1,b2,b3,b4,vazio,cardsN()].join(','));
+    { const f=document.getElementById('vgFiltro'); f.value='achados'; f.dispatchEvent(new Event('change', { bubbles:true })); await sleep(200); const fa=cardsN(); const f2=document.getElementById('vgFiltro'); f2.value='espera'; f2.dispatchEvent(new Event('change', { bubbles:true })); await sleep(200); const fe=cardsN(); const f3=document.getElementById('vgFiltro'); f3.value='todos'; f3.dispatchEvent(new Event('change', { bubbles:true })); await sleep(200);
+      await ok('vigia: o filtro mostra só os PRs com achados, ou só os que esperam revisão', fa===1 && fe===1 && cardsN()===4, fa+','+fe); }
+    { const semSel=document.getElementById('vgRevMarc').disabled; const td=document.getElementById('vgTodos'); td.checked=true; td.dispatchEvent(new Event('change', { bubbles:true })); await sleep(200); const todos=vgSelecionados().length, rot=document.getElementById('vgRevMarc').textContent;
+      const td2=document.getElementById('vgTodos'); td2.checked=false; td2.dispatchEvent(new Event('change', { bubbles:true })); await sleep(150); const c1=pg.querySelector('[data-vgsel="minha-org/loja-api#31"]'); c1.checked=true; c1.dispatchEvent(new Event('change', { bubbles:true })); await sleep(150); const c2=pg.querySelector('[data-vgsel="minha-org/loja-web#12"]'); c2.checked=true; c2.dispatchEvent(new Event('change', { bubbles:true })); await sleep(200);
+      await ok('vigia: dá pra marcar vários PRs (um a um ou todos) e os botões dizem quantos', semSel && todos===4 && /Revisar marcados \(4\)/.test(rot) && vgSelecionados().length===2 && /Revisar marcados \(2\)/.test(document.getElementById('vgRevMarc').textContent) && /Gerar relatório \(2\)/.test(document.getElementById('vgRelGera').textContent), todos+' '+rot); }
+    await R('SHOT vigia-varios'); await sleep(400);
+    /* relatório (o artefato): abre na própria aba, só com o que ficou marcado, e vai pro disco */
+    document.getElementById('vgRelGera').click(); await sleep(300); const doc=document.getElementById('vgRelDoc'), dtx=doc?doc.textContent.replace(/\s+/g,' '):'';
+    await ok('vigia: "Gerar relatório" abre o documento com os PRs marcados: resumo, tabela, achados com arquivo, prova e correção', !!doc && /Problemas encontrados/.test(pg.textContent) && /2 PRs revisados · 1 achado \(1 crítica; 1 com prova executada\)/.test(dtx) && !/Comparação de token/.test(dtx) && !!doc.querySelector('table') && /Injeção de comando/.test(dtx) && /src\/relatorios\.js:9/.test(dtx) && /provado \(a prova rodou\)/.test(dtx) && /Nada encontrado neste PR/.test(dtx) && !/Carrinho novo/.test(dtx), dtx.slice(0,160));
+    await R('SHOT vigia-relatorio'); await sleep(400);
+    document.getElementById('vgRelSalva').click(); await until(()=>VG.rel && VG.rel.salvo, 8000); await sleep(200);
+    await ok('vigia: o relatório é guardado como arquivo (.md e .html) e a tela diz onde', !!(VG.rel.salvo && /Vigia de PRs\/vigia-2-prs-\d{12}\.md$/.test(VG.rel.salvo.md) && /\.html$/.test(VG.rel.salvo.html)) && /Guardado em/.test(pg.textContent) && !!document.getElementById('vgRelPasta'), JSON.stringify(VG.rel.salvo||{}).slice(0,200));
+    await R('RELATORIO '+(VG.rel.salvo?VG.rel.salvo.md:'')+'\t'+(VG.rel.salvo?VG.rel.salvo.html:''));
+    document.getElementById('vgRelVolta').click(); await sleep(250);
+    await ok('vigia: "voltar" devolve a lista, com a marcação como estava', !VG.rel && cardsN()===4 && vgSelecionados().length===2);
+    /* fila de verdade contra o motor: 6 PRs que o motor não conhece — cada um ocupa uma vaga, devolve erro e a fila anda até o fim */
+    { const extra=[901,902,903,904,905,906].map(n=>({ slug:'minha-org/loja-web', number:n, title:'PR de teste '+n, autor:'ana', base:'main', headSha:'x'+n, estado:'fila', updatedAt:'2026-12-01T00:00:00Z' })); VG.prs.push(...extra); let pico=0; const med=setInterval(()=>{ pico=Math.max(pico, vgNRodando()); }, 5);
+      const n=vgEnfileira(extra.map(vgChave), false); pico=Math.max(pico, vgNRodando()); const naEspera=VG.espera.length; await until(()=>!vgNRodando() && !VG.espera.length, 20000); clearInterval(med);
+      const fim=extra.map(e=>vgPr(vgChave(e))).filter(Boolean);
+      await ok('vigia: 6 revisões pedidas de uma vez → 4 começam e 2 esperam; a fila anda sozinha e erro de um não trava os outros', n===6 && pico===4 && naEspera===2 && fim.length===6 && fim.every(p=>p.estado==='erro' && /não está mais na lista/.test(p.erro||'')), 'n='+n+' pico='+pico+' espera='+naEspera+' estados='+fim.map(p=>p.estado).join(','));
+      VG.prs=VG.prs.filter(p=>p.number<900); VG.html=''; vgPaint(); await sleep(200); }
+    /* PR mergeado: sai da marcação e a pessoa é avisada (a lista em si vem do motor, coberta no teste do mescla) */
+    { VG.sel['minha-org/loja-web#12']=true; vgSairam([{ slug:'minha-org/loja-web', number:12, title:'Ajuste no rodapé', como:'mergeado' }]); await sleep(200); const tt=(document.getElementById('appToast')||{ textContent:'' }).textContent;
+      await ok('vigia: PR mergeado sai da marcação e aparece o aviso de que saiu da lista', !VG.sel['minha-org/loja-web#12'] && /loja-web #12 foi mergeado — saiu da lista/.test(tt), tt.slice(-140)); VG.sel={}; VG.html=''; vgPaint(); await sleep(150); }
+    const semVaga=await invoke('vigia_parar', { chave:null });
+    await ok('vigia: "parar" sem nada rodando não quebra', semVaga===false);
     /* criar tarefa: leva o pedido pronto pro Comando, sem criar nada sozinho */
     pg.querySelector('[data-vgtarefa]').click(); await until(()=>document.getElementById('cmdQ') && /Vigia achou no PR #31/.test(document.getElementById('cmdQ').value), 6000);
     const q=document.getElementById('cmdQ'); await ok('vigia: "Criar tarefa pra corrigir" leva o pedido pronto pro Comando', /no projeto loja-api/.test(q.value) && /Injeção de comando/.test(q.value), q.value.slice(0,120)); q.value='';

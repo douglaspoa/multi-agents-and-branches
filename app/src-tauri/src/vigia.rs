@@ -10,7 +10,27 @@
 // Tudo fica em ~/.constellation/vigia: config.json, prs/<dono>__<repo>/<n>.json, clones/ e work/.
 use super::*;
 
-static VIGIA_PID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Até 4 revisões ao mesmo tempo: cada uma numa VAGA, com o próprio processo (pra parar) e o próprio evento de andamento.
+pub(crate) const VAGAS: usize = 4;
+#[allow(clippy::declare_interior_mutable_const)]
+const VAGA_LIVRE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+static VIGIA_PIDS: [std::sync::atomic::AtomicI32; VAGAS] = [VAGA_LIVRE; VAGAS];
+/// Quem ocupa cada vaga agora ("dono/repo#n"). É a verdade sobre o que está sendo revisado: um registro "revisando"
+/// no disco sem dono aqui é resto de um app que fechou no meio.
+static RODANDO: std::sync::Mutex<[Option<String>; VAGAS]> = std::sync::Mutex::new([None, None, None, None]);
+/// Buscar o PR e montar a pasta mexem no MESMO clone: um de cada vez (a revisão em si, que é o demorado, roda em paralelo).
+static CLONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+fn chave(slug: &str, n: u64) -> String { format!("{slug}#{n}") }
+fn rodando_agora(slug: &str, n: u64) -> bool { let k = chave(slug, n); RODANDO.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|v| v.as_deref() == Some(k.as_str())) }
+/// Reserva uma vaga pro PR (a pedida, se estiver livre; senão a primeira livre). Puro sobre a tabela — testável.
+pub(crate) fn reserva(t: &mut [Option<String>; VAGAS], k: &str, pedida: Option<usize>) -> Result<usize, String> {
+    if t.iter().any(|v| v.as_deref() == Some(k)) { return Err("esse PR já está sendo revisado".into()); }
+    let i = pedida.filter(|i| *i < VAGAS && t[*i].is_none()).or_else(|| t.iter().position(|v| v.is_none())).ok_or_else(|| "VIGIA_CHEIO".to_string())?;
+    t[i] = Some(k.to_string());
+    Ok(i)
+}
+struct Vaga(usize);
+impl Drop for Vaga { fn drop(&mut self) { RODANDO.lock().unwrap_or_else(|e| e.into_inner())[self.0] = None; } }
 pub(crate) const VIGIA_SOURCE: &str = "vigia";
 const GRAVIDADES: [&str; 4] = ["critica", "alta", "media", "baixa"];
 const TIPOS: [&str; 3] = ["seguranca", "qualidade", "uso-indevido"];
@@ -131,6 +151,11 @@ fn prs_de(slug: &str) -> Vec<serde_json::Value> {
 pub(crate) fn vigia_listar() -> Vec<serde_json::Value> {
     let cfg = config_ler();
     let mut out: Vec<serde_json::Value> = cfg.get("repos").and_then(|r| r.as_array()).map(|a| a.iter().filter_map(|r| r.get("slug").and_then(|s| s.as_str())).flat_map(prs_de).collect()).unwrap_or_default();
+    // "revisando" só vale enquanto há uma revisão viva; o que sobrou de um app fechado no meio volta pra fila
+    for p in out.iter_mut() {
+        let (slug, n) = (p.get("slug").and_then(|s| s.as_str()).unwrap_or("").to_string(), p.get("number").and_then(|x| x.as_u64()).unwrap_or(0));
+        if p.get("estado").and_then(|s| s.as_str()) == Some("revisando") && !rodando_agora(&slug, n) { if let Some(o) = p.as_object_mut() { o.insert("estado".into(), "fila".into()); } }
+    }
     out.sort_by(|a, b| b.get("updatedAt").and_then(|s| s.as_str()).unwrap_or("").cmp(a.get("updatedAt").and_then(|s| s.as_str()).unwrap_or("")));
     out
 }
@@ -179,19 +204,29 @@ pub(crate) fn mescla(slug: &str, abertos: &[serde_json::Value], guardados: &[ser
 pub(crate) fn vigia_varrer() -> Result<serde_json::Value, String> {
     let cfg = config_ler();
     let mut erros: Vec<String> = Vec::new();
+    let mut sairam: Vec<serde_json::Value> = Vec::new();
     for r in cfg.get("repos").and_then(|r| r.as_array()).cloned().unwrap_or_default() {
         if r.get("ativo").and_then(|b| b.as_bool()) == Some(false) { continue; }
         let Some(slug) = r.get("slug").and_then(|s| s.as_str()) else { continue };
-        match gh_json(slug, &["pr", "list", "--repo", slug, "--state", "open", "--limit", "40", "--json", "number,title,url,author,headRefOid,baseRefName,updatedAt,isDraft"], 40) {
+        match gh_json(slug, &["pr", "list", "--repo", slug, "--state", "open", "--limit", "100", "--json", "number,title,url,author,headRefOid,baseRefName,updatedAt,isDraft"], 40) {
             Ok(v) => {
-                let (novos, fechados) = mescla(slug, v.as_array().map(|a| a.as_slice()).unwrap_or(&[]), &prs_de(slug));
+                let guardados = prs_de(slug);
+                let (novos, fechados) = mescla(slug, v.as_array().map(|a| a.as_slice()).unwrap_or(&[]), &guardados);
                 for p in &novos { let _ = pr_gravar(p); }
-                for n in fechados { let _ = std::fs::remove_file(pr_arquivo(slug, n)); let _ = std::fs::remove_dir_all(raiz().join("work").join(format!("{}-{n}", pasta_de(slug)))); }
+                // PR que não está mais aberto (mergeado ou fechado) SAI da lista; a tela é avisada de quais foram e por quê
+                for n in fechados {
+                    let titulo = guardados.iter().find(|g| g.get("number").and_then(|x| x.as_u64()) == Some(n)).and_then(|g| g.get("title")).and_then(|t| t.as_str()).unwrap_or("").to_string();
+                    let ns = n.to_string();
+                    let como = gh_json(slug, &["pr", "view", &ns, "--repo", slug, "--json", "state"], 20).ok().and_then(|j| j.get("state").and_then(|s| s.as_str()).map(|s| s.to_string())).unwrap_or_default();
+                    sairam.push(serde_json::json!({ "slug": slug, "number": n, "title": titulo, "como": if como == "MERGED" { "mergeado" } else { "fechado" } }));
+                    let _ = std::fs::remove_file(pr_arquivo(slug, n));
+                    if !rodando_agora(slug, n) { let _ = std::fs::remove_dir_all(raiz().join("work").join(format!("{}-{n}", pasta_de(slug)))); }
+                }
             }
             Err(e) => erros.push(format!("{slug}: {e}")),
         }
     }
-    Ok(serde_json::json!({ "prs": vigia_listar(), "erros": erros, "quando": now_ms() }))
+    Ok(serde_json::json!({ "prs": vigia_listar(), "erros": erros, "sairam": sairam, "quando": now_ms() }))
 }
 
 // ---------- a revisão ----------
@@ -249,6 +284,7 @@ fn git_em(dir: &Path, args: &[&str], secs: u64) -> Result<String, String> {
 /// Devolve (pasta, commit de onde o PR partiu).
 fn prepara(slug: &str, n: u64, base: &str) -> Result<(PathBuf, String), String> {
     if !slug_ok(slug) || !branch_segura(base) { return Err("repositório ou branch inválidos".into()); }
+    let _um_por_vez = CLONE.lock().unwrap_or_else(|e| e.into_inner());
     let clone = raiz().join("clones").join(pasta_de(slug));
     let (gh, conta) = gh_de(slug);
     if !clone.join(".git").exists() {
@@ -276,6 +312,7 @@ fn prepara(slug: &str, n: u64, base: &str) -> Result<(PathBuf, String), String> 
     Ok((work, mb))
 }
 fn limpa(slug: &str, n: u64) {
+    let _um_por_vez = CLONE.lock().unwrap_or_else(|e| e.into_inner());
     let clone = raiz().join("clones").join(pasta_de(slug));
     let work = raiz().join("work").join(format!("{}-{n}", pasta_de(slug)));
     let _ = git_em(&clone, &["worktree", "remove", "--force", &work.to_string_lossy()], 60);
@@ -283,19 +320,46 @@ fn limpa(slug: &str, n: u64) {
 }
 
 #[tauri::command(async)]
-pub(crate) fn vigia_parar() -> bool { stop_slot(&VIGIA_PID) }
+/// Para as revisões: todas, ou só a de um PR (`chave` = "dono/repo#n").
+pub(crate) fn vigia_parar(chave: Option<String>) -> bool {
+    let quais: Vec<usize> = { let t = RODANDO.lock().unwrap_or_else(|e| e.into_inner()); (0..VAGAS).filter(|i| match &chave { Some(k) => t[*i].as_deref() == Some(k.as_str()), None => t[*i].is_some() }).collect() };
+    let mut parou = false;
+    for i in quais { parou |= stop_slot(&VIGIA_PIDS[i]); }
+    parou
+}
+
+/// Guarda o relatório dos achados (Markdown + página HTML) numa pasta que a pessoa enxerga e devolve onde ficou.
+#[tauri::command(async)]
+pub(crate) fn vigia_relatorio_salvar(nome: String, md: String, html: String) -> Result<serde_json::Value, String> {
+    if md.trim().is_empty() { return Err("o relatório está vazio".into()); }
+    if md.len() > 4_000_000 || html.len() > 8_000_000 { return Err("o relatório ficou grande demais pra guardar".into()); }
+    // nos testes (STARFORK_VIGIA_DIR) fica dentro da pasta do teste; no uso real, em Documentos/Starfork/Vigia de PRs
+    let dir = if std::env::var_os("STARFORK_VIGIA_DIR").is_some_and(|v| !v.is_empty()) { raiz().join("relatorios") } else {
+        PathBuf::from(home_dir_s()).join("Documents").join("Starfork").join("Vigia de PRs")
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| format!("não consegui criar a pasta {}: {e}", dir.display()))?;
+    let n = safe_dir_component(nome.trim());
+    let n = if n.trim().is_empty() { "vigia".to_string() } else { n.chars().take(80).collect() };
+    let (pm, ph) = (dir.join(format!("{n}.md")), dir.join(format!("{n}.html")));
+    std::fs::write(&pm, md).map_err(|e| format!("não consegui gravar {}: {e}", pm.display()))?;
+    if !html.trim().is_empty() { std::fs::write(&ph, html).map_err(|e| format!("não consegui gravar {}: {e}", ph.display()))?; }
+    Ok(serde_json::json!({ "pasta": dir.to_string_lossy(), "md": pm.to_string_lossy(), "html": if ph.exists() { ph.to_string_lossy().to_string() } else { String::new() } }))
+}
 
 /// Revisa UM PR agora. Demora minutos: a tela acompanha pelo evento "vigia-activity".
 #[tauri::command(async)]
-pub(crate) fn vigia_revisar(app: tauri::AppHandle, slug: String, number: u64, model: Option<String>) -> Result<serde_json::Value, String> {
+pub(crate) fn vigia_revisar(app: tauri::AppHandle, slug: String, number: u64, model: Option<String>, vaga: Option<u32>) -> Result<serde_json::Value, String> {
     if !slug_ok(&slug) || number == 0 { return Err("PR inválido".into()); }
-    let mut reg = pr_ler(&slug, number).ok_or("esse PR não está mais na lista — confira os PRs de novo")?;
+    let vaga = { let mut t = RODANDO.lock().unwrap_or_else(|e| e.into_inner()); reserva(&mut t, &chave(&slug, number), vaga.map(|v| v as usize))? };
+    let _dona = Vaga(vaga); // solta a vaga ao sair, por qualquer caminho
+    let evento = format!("vigia-activity-{vaga}");
+    let mut reg0 = pr_ler(&slug, number).ok_or("esse PR não está mais na lista — confira os PRs de novo")?;
     let cfg = repo_cfg(&slug).ok_or("esse repositório saiu da lista do Vigia")?;
     let rodar = cfg.get("rodar").and_then(|b| b.as_bool()).unwrap_or(false);
     let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let (head, base, titulo, autor) = (s(&reg, "headSha"), s(&reg, "base"), s(&reg, "title"), s(&reg, "autor"));
+    let (head, base, titulo, autor) = (s(&reg0, "headSha"), s(&reg0, "base"), s(&reg0, "title"), s(&reg0, "autor"));
     let marca = |reg: &mut serde_json::Value, estado: &str, erro: &str| { if let Some(o) = reg.as_object_mut() { o.insert("estado".into(), estado.into()); if erro.is_empty() { o.remove("erro"); } else { o.insert("erro".into(), erro.chars().take(400).collect::<String>().into()); } } let _ = pr_gravar(reg); };
-    marca(&mut reg, "revisando", "");
+    marca(&mut reg0, "revisando", "");
     let t0 = std::time::Instant::now();
     let feito = (|| -> Result<(String, String), String> {
         let (work, mb) = prepara(&slug, number, &base)?;
@@ -316,12 +380,13 @@ pub(crate) fn vigia_revisar(app: tauri::AppHandle, slug: String, number: u64, mo
         let mut cmd = claude_cmd(&claude_bin());
         cmd.args(&args).current_dir(&work);
         for k in ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "NPM_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "SUPABASE_ACCESS_TOKEN"] { cmd.env_remove(k); }
-        let r = run_claude_stream(&app, cmd, &VIGIA_PID, "VIGIA_STOPPED", 1500, "vigia-activity", usage_ledger::Tag::new(VIGIA_SOURCE, &work, &model, &None))?;
+        let r = run_claude_stream(&app, cmd, &VIGIA_PIDS[vaga], "VIGIA_STOPPED", 1500, &evento, usage_ledger::Tag::new(VIGIA_SOURCE, &work, &model, &None))?;
         Ok((r.text, head.clone()))
     })();
     limpa(&slug, number);
     // o PR pode ter andado enquanto eu revisava: relê o registro pra não pisar no que a varredura gravou
-    let mut reg = pr_ler(&slug, number).unwrap_or(reg);
+    // …e pode ter sido mergeado ou fechado: aí ele já saiu da lista e NÃO volta por causa desta revisão
+    let Some(mut reg) = pr_ler(&slug, number) else { return Err("VIGIA_FECHADO".into()); };
     match feito {
         Ok((texto, sha)) => {
             let v = extrai_json(&texto);
@@ -399,6 +464,19 @@ mod tests {
     }
 
     #[test]
+    fn quatro_vagas_e_o_mesmo_pr_nao_entra_duas_vezes() {
+        let mut t: [Option<String>; VAGAS] = [None, None, None, None];
+        assert_eq!(reserva(&mut t, "o/r#1", Some(2)), Ok(2), "pega a vaga pedida quando está livre");
+        assert_eq!(reserva(&mut t, "o/r#2", Some(2)), Ok(0), "vaga pedida ocupada: vai pra primeira livre");
+        assert!(reserva(&mut t, "o/r#1", None).unwrap_err().contains("já está sendo revisado"));
+        assert_eq!(reserva(&mut t, "o/r#3", Some(99)), Ok(1), "vaga que não existe é ignorada");
+        assert_eq!(reserva(&mut t, "o/r#4", None), Ok(3));
+        assert_eq!(reserva(&mut t, "o/r#5", None), Err("VIGIA_CHEIO".to_string()), "a quinta espera");
+        t[1] = None;
+        assert_eq!(reserva(&mut t, "o/r#5", None), Ok(1), "vaga solta volta a servir");
+    }
+
+    #[test]
     fn mescla_poe_na_fila_o_que_e_novo_ou_mudou_e_tira_o_que_fechou() {
         let gh = |n: u64, sha: &str, draft: bool| json!({ "number": n, "title": format!("PR {n}"), "url": format!("https://example.com/o/r/pull/{n}"), "author": { "login": "ana" }, "headRefOid": sha, "baseRefName": "main", "updatedAt": "2026-12-09T10:00:00Z", "isDraft": draft });
         let guardados = vec![
@@ -457,6 +535,20 @@ mod tests {
         assert!(std::fs::read_dir(&work).unwrap().count() > 1, "os arquivos do PR estão lá");
         limpa(&slug, n);
         assert!(!work.exists(), "a pasta some depois");
+        // 4 PRs ao mesmo tempo no MESMO clone (VIGIA_TESTE_EXTRAS = números de outros PRs, abertos ou não): cada um na sua pasta, no seu commit
+        if let Ok(extras) = std::env::var("VIGIA_TESTE_EXTRAS") {
+            let mut ns: Vec<u64> = vec![n]; ns.extend(extras.split(',').filter_map(|x| x.trim().parse::<u64>().ok())); ns.truncate(VAGAS);
+            let base = p["base"].as_str().unwrap().to_string();
+            let t0 = std::time::Instant::now();
+            let hs: Vec<_> = ns.iter().map(|&k| { let (sl, b) = (slug.clone(), base.clone()); std::thread::spawn(move || prepara(&sl, k, &b).map(|(w, _)| (k, git_em(&w, &["rev-parse", "HEAD"], 30).unwrap_or_default(), w))) }).collect();
+            let rs: Vec<_> = hs.into_iter().map(|h| h.join().unwrap()).collect();
+            println!("em paralelo ({} PRs, {} ms): {:?}", ns.len(), t0.elapsed().as_millis(), rs.iter().map(|r| r.as_ref().map(|(k, h, _)| format!("#{k}@{}", &h[..h.len().min(9)])).map_err(|e| e.clone())).collect::<Vec<_>>());
+            let oks: Vec<_> = rs.into_iter().map(|r| r.expect("preparar em paralelo")).collect();
+            let heads: std::collections::HashSet<_> = oks.iter().map(|(_, h, _)| h.clone()).collect();
+            assert_eq!(heads.len(), ns.len(), "cada pasta no commit do seu PR");
+            assert!(oks.iter().all(|(_, h, w)| h.len() == 40 && w.exists()));
+            for (k, _, w) in &oks { limpa(&slug, *k); assert!(!w.exists()); }
+        }
         // segunda varredura sem commit novo: continua na fila (não foi revisado), e nada duplica
         assert_eq!(vigia_varrer().unwrap()["prs"].as_array().unwrap().len(), prs.len());
     }

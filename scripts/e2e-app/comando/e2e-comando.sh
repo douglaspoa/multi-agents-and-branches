@@ -53,6 +53,9 @@ if [ -n "$FOTO" ]; then set -- $FOTO; PNG="$2"; HTM="$3"
   if [ -s "$PNG" ] && [ "$(wc -c < "$PNG")" -gt 2000 ] && grep -q 'renderizado por JS' "$HTM" && grep -q 'Exportar CSV' "$HTM"; then echo "OK   foto de página: PNG de $(wc -c < "$PNG" | tr -d ' ') bytes e HTML com o que o JavaScript desenhou" | tee -a "$E/report.txt"; cp "$PNG" "$E/shots/pagina-fotografada.png"
   else echo "FALHA foto de página: arquivo vazio ou HTML sem o conteúdo esperado" | tee -a "$E/report.txt"; fi
 else echo "FALHA foto de página: o app não devolveu a foto" | tee -a "$E/report.txt"; fi
+REL=$(grep '^RELATORIO ' "$E/report.txt" | head -1 | cut -c11- || true); RMD=$(printf '%s' "$REL" | cut -f1); RHT=$(printf '%s' "$REL" | cut -f2)
+if [ -n "$RMD" ] && [ -s "$RMD" ] && grep -q '^# Vigia de PRs — problemas encontrados' "$RMD" && grep -q 'Injeção de comando' "$RMD" && [ -s "$RHT" ] && grep -q '<table' "$RHT" && grep -q '<!doctype html>' "$RHT"; then echo "OK   vigia: o relatório está no disco ($(wc -c < "$RMD" | tr -d ' ') bytes de .md + página .html com a tabela)" | tee -a "$E/report.txt"
+else echo "FALHA vigia: o relatório não foi parar no disco como combinado ($RMD)" | tee -a "$E/report.txt"; fi
 pkill -f "$E/engine/cli.mjs" 2>/dev/null || true
 echo "--- o que o APP mandou pra IA (um por pedido)"; cut -c1-260 "$E/stub.log"
 "$NODE" -e '
