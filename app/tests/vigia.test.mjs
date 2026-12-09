@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../src/js/88-vigia.js', import.meta.url), 'utf8');
-const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx, vgProblema, vgAlerta, vgAlertas, vgAlertaTx, vgMudancasMd, vgFiltra, vgBusca, vgFeitosFiltra, vgFeitoTx };')();
+const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx, vgProblema, vgAlerta, vgAlertas, vgAlertaTx, vgMudancasMd, vgFiltra, vgBusca, vgFeitosFiltra, vgFeitoTx, vgGrupos, vgProjNumeros };')();
 const A = [
   { gravidade: 'critica', tipo: 'seguranca', titulo: 'SQL montado com texto do usuário', arquivo: 'src/pedidos.ts', linha: 42, explicacao: 'O filtro entra direto na consulta.', confirmado: true, prova: 'node .vigia-prova/sql.js → devolveu pedidos de outro cliente', correcao: 'Use parâmetros ($1).' },
   { gravidade: 'media', tipo: 'qualidade', titulo: 'Erro engolido no catch', arquivo: 'src/frete.ts', linha: 10, explicacao: 'O catch vazio esconde a falha.', confirmado: false, prova: '', correcao: 'Propague o erro.' },
@@ -205,4 +205,16 @@ test('o que ele fez sozinho: filtra por ação e pesquisa por número, autor, t�
   assert.deepEqual(V.vgFeitosFiltra(H, 'todos', 'loja-web ana').map(x => x.number), [150]); assert.deepEqual(V.vgFeitosFiltra(H, 'todos', '#141').map(x => x.number), [141]); assert.equal(V.vgFeitosFiltra(H, 'aprovou', 'bruno').length, 0);
   assert.equal(V.vgFeitoTx(H[2]), 'nada encontrado'); assert.equal(V.vgFeitoTx(H[1]), '1 achado grave · 2 médios · 1 regra pra olhar'); assert.equal(V.vgFeitoTx(H[0]), '1 baixo');
   assert.deepEqual(V.vgFiltra([{ number: 1, autoFez: 'aprovou' }, { number: 2, autoFez: 'nada' }, { number: 3 }], 'auto').map(p => p.number), [1]);
+});
+
+test('projetos: os PRs se separam por repositório — o que tem alerta primeiro, depois o do PR mais novo; e os números de cada um', () => {
+  const L = [
+    { slug: 'o/web', number: 15, estado: 'fila' }, { slug: 'o/web', number: 14, estado: 'pronto', revisadoSha: 'a', achados: [] },
+    { slug: 'o/api', number: 9, estado: 'pronto', revisadoSha: 'b', achados: [{ gravidade: 'alta', titulo: 'x' }] }, { slug: 'o/api', number: 8, estado: 'revisando' },
+    { slug: 'o/doc', number: 40, estado: 'rascunho' }];
+  const G = V.vgGrupos(L);
+  assert.deepEqual(G.map(g => g.slug), ['o/api', 'o/doc', 'o/web'], 'api tem alerta; depois doc (#40) e web (#15)');
+  assert.deepEqual(G[0].prs.map(p => p.number), [9, 8], 'a ordem de dentro é a recebida'); assert.equal(G[0].alertas, 1);
+  assert.deepEqual(V.vgProjNumeros(L, 'o/api'), { abertos: 2, alertas: 1, espera: 1 }); assert.deepEqual(V.vgProjNumeros(L, ''), { abertos: 5, alertas: 1, espera: 2 });
+  assert.deepEqual(V.vgGrupos([]), []);
 });

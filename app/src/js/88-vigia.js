@@ -158,6 +158,18 @@ function vgFeitoTx(x) {
   if (x.graves) o.push(pl(x.graves, 'achado grave', 'achados graves')); if (x.medios) o.push(pl(x.medios, 'médio', 'médios')); if (x.baixos) o.push(pl(x.baixos, 'baixo', 'baixos')); if (x.regras) o.push(pl(x.regras, 'regra pra olhar', 'regras pra olhar'));
   return o.length ? o.join(' · ') : 'nada encontrado';
 }
+/** Os PRs separados por projeto (repositório). Puro. Primeiro o projeto com mais PRs em alerta; no empate, o do PR mais novo.
+ *  Dentro de cada um a ordem recebida é mantida. → [{ slug, prs, alertas }] */
+function vgGrupos(prs) {
+  const G = {};
+  (prs || []).forEach(p => { (G[p.slug] = G[p.slug] || { slug: p.slug, prs: [], alertas: 0, topo: 0 }).prs.push(p); if (vgAlerta(p)) G[p.slug].alertas++; G[p.slug].topo = Math.max(G[p.slug].topo, +p.number || 0); });
+  return Object.values(G).sort((a, b) => b.alertas - a.alertas || b.topo - a.topo || String(a.slug).localeCompare(String(b.slug))).map(g => ({ slug: g.slug, prs: g.prs, alertas: g.alertas }));
+}
+/** Os números de um projeto pra coluna da esquerda. Puro. */
+function vgProjNumeros(prs, slug) {
+  const L = (prs || []).filter(p => !slug || p.slug === slug);
+  return { abertos: L.length, alertas: L.filter(vgAlerta).length, espera: L.filter(p => p.estado === 'fila' || p.estado === 'revisando').length };
+}
 /** A ordem da lista: pelo número do PR, do maior (mais novo) pro menor; empate entre repositórios, pelo nome. Puro. */
 function vgOrdena(prs) { return (prs || []).slice().sort((a, b) => (+b.number || 0) - (+a.number || 0) || String(a.slug || '').localeCompare(String(b.slug || ''))); }
 /** Quantas revisões da espera podem começar agora. Puro. */
@@ -205,7 +217,7 @@ function vgRelNome(prs, quando) {
 }
 // @vigia-puro-fim
 
-const VG = { cfg: null, prs: [], erros: [], quando: 0, varrendo: false, rodando: {}, espera: [], sel: {}, busca: '', filtro: 'todos', rel: null, aberto: {}, marcados: {}, rascunho: {}, sug: [], carregado: false, msg: '', feitos: null, feitosF: 'todos', feitosQ: '' };
+const VG = { cfg: null, prs: [], erros: [], quando: 0, varrendo: false, rodando: {}, espera: [], sel: {}, busca: '', filtro: 'todos', rel: null, aberto: {}, marcados: {}, rascunho: {}, sug: [], carregado: false, msg: '', proj: '', feitos: null, feitosF: 'todos', feitosQ: '' };
 const VG_IC = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M8 1.8 2.6 3.9v3.6c0 3.2 2.2 5.6 5.4 6.7 3.2-1.1 5.4-3.5 5.4-6.7V3.9z"/><path d="m5.8 8 1.6 1.6 2.9-3.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function vgAtiva() { const t = (typeof tabById === 'function') ? tabById(activeTab) : null; return !!(t && t.kind === 'vigia'); }
@@ -220,7 +232,9 @@ function vgTrabalhando() { return VG.varrendo || vgNRodando() > 0 || VG.espera.l
 /** O estado que a tela mostra: quem está numa vaga está "revisando"; quem espera a vez, "fila". */
 function vgVisto(p) { const k = vgChave(p); return VG.rodando[k] ? Object.assign({}, p, { estado: 'revisando' }) : (VG.espera.some(e => e.k === k) ? Object.assign({}, p, { estado: 'fila', naVez: true }) : p); }
 /** Os PRs que a lista mostra agora (busca + filtro), do número maior pro menor. */
-function vgVisiveis() { return vgOrdena(vgFiltra(vgBusca(VG.prs.map(vgVisto), VG.busca), VG.filtro)); }
+/* os PRs do projeto escolhido na coluna da esquerda ('' = todos os projetos) */
+function vgDoProj() { if (VG.proj && !((VG.cfg && VG.cfg.repos) || []).some(r => r.slug === VG.proj)) VG.proj = ''; return VG.proj ? VG.prs.filter(p => p.slug === VG.proj) : VG.prs; }
+function vgVisiveis() { return vgOrdena(vgFiltra(vgBusca(vgDoProj().map(vgVisto), VG.busca), VG.filtro)); }
 function vgSelecionados() { return VG.prs.filter(p => VG.sel[vgChave(p)]); }
 
 async function vgCarrega() {
@@ -386,13 +400,19 @@ async function vgAdicionar(tx) {
 
 // ---------------------------------------------------------------- tela
 function vgRepoHtml(r, i) {
-  const n = VG.prs.filter(p => p.slug === r.slug).length;
-  return `<div class="vgrepo${r.ativo === false ? ' off' : ''}">
-    <div class="vgrepo-n"><b class="mono">${esc(r.slug)}</b><small>${r.conta ? 'conta ' + esc(r.conta) + ' · ' : ''}${n ? nPl(n, 'PR aberto', 'PRs abertos') : 'nenhum PR aberto'}</small></div>
-    <label class="vgtg" title="Conferir os PRs deste repositório"><input type="checkbox" data-vgativo="${i}"${r.ativo === false ? '' : ' checked'}> vigiar</label>
-    <label class="vgtg" title="Deixa o Vigia EXECUTAR código do PR numa pasta isolada pra provar cada suspeita. Ligue só em repositórios em que você confia em quem abre PR."><input type="checkbox" data-vgrodar="${i}"${r.rodar ? ' checked' : ''}> rodar provas</label>
-    <label class="vgtg" title="O que o Vigia faz no GitHub, em seu nome, quando termina de revisar um PR deste repositório">ao terminar <select class="in" data-vgauto="${i}">${Object.keys(VG_AUTO).map(k => `<option value="${k}"${(r.auto || '') === k ? ' selected' : ''}>${VG_AUTO[k]}</option>`).join('')}</select></label>
-    <button type="button" class="btn sm quiet" data-vgtira="${i}" title="Tirar da lista">tirar</button>
+  const n = vgProjNumeros(VG.prs, r.slug), on = VG.proj === r.slug, [dono, nome] = String(r.slug).split('/');
+  return `<div class="vgrepo${r.ativo === false ? ' off' : ''}${on ? ' on' : ''}">
+    <button type="button" class="vgrepo-n" data-vgproj="${escA(r.slug)}" aria-pressed="${on}" title="Mostrar só os PRs de ${escA(r.slug)}">
+      <span class="vgrepo-t"><b>${esc(nome || r.slug)}</b><small class="mono">${esc(dono || '')}${r.conta ? ' · conta ' + esc(r.conta) : ''}</small></span>
+      ${n.alertas ? `<span class="sbcnt vgrepo-a" title="${n.alertas === 1 ? '1 PR com problema, ainda não lido' : n.alertas + ' PRs com problema, ainda não lidos'}">${n.alertas}</span>` : ''}
+      <span class="vgrepo-c">${n.abertos ? nPl(n.abertos, 'PR aberto', 'PRs abertos') : 'nenhum PR aberto'}${n.espera ? ' · ' + n.espera + ' na fila' : ''}</span>
+    </button>
+    <details class="vgcfg"${on || VG.cfgAberto === r.slug ? ' open' : ''} data-vgcfg="${escA(r.slug)}"><summary>ajustes${r.ativo === false ? ' · parado' : ''}${r.rodar ? ' · roda provas' : ''}${r.auto ? ' · ' + (r.auto === 'aprovar' ? 'aprova sozinho' : 'comenta sozinho') : ''}</summary>
+      <label class="vgtg" title="Conferir os PRs deste repositório"><input type="checkbox" data-vgativo="${i}"${r.ativo === false ? '' : ' checked'}> vigiar</label>
+      <label class="vgtg" title="Deixa o Vigia EXECUTAR código do PR numa pasta isolada pra provar cada suspeita. Ligue só em repositórios em que você confia em quem abre PR."><input type="checkbox" data-vgrodar="${i}"${r.rodar ? ' checked' : ''}> rodar provas</label>
+      <label class="vgtg vgtg-s" title="O que o Vigia faz no GitHub, em seu nome, quando termina de revisar um PR deste repositório">ao terminar <select class="in" data-vgauto="${i}">${Object.keys(VG_AUTO).map(k => `<option value="${k}"${(r.auto || '') === k ? ' selected' : ''}>${VG_AUTO[k]}</option>`).join('')}</select></label>
+      <button type="button" class="btn sm quiet" data-vgtira="${i}" title="Tirar da lista">tirar da lista</button>
+    </details>
   </div>`;
 }
 function vgAchadoHtml(a, i, k) {
@@ -444,7 +464,7 @@ function vgMudancaHtml(m) {
 }
 /** A área de alertas: os PRs com problema que você ainda não leu, do mais grave pro menos, com o autor em destaque. */
 function vgAlertasHtml() {
-  const A = vgAlertas(VG.prs); if (!A.length) return '';
+  const A = vgAlertas(vgDoProj()); if (!A.length) return '';
   return `<section class="vgsec vgal" id="vgAlertas" aria-label="PRs com problema que você ainda não leu"><h2>Precisam do seu olhar <small>${A.length === 1 ? '1 PR com problema, ainda não lido' : A.length + ' PRs com problema, ainda não lidos'}</small>${A.length > 1 ? '<button type="button" class="btn sm quiet" id="vgLidoTodos">marcar todos como lidos</button>' : ''}</h2>
     ${A.map(p => { const k = vgChave(p), t = vgAlertaTx(p), tom = t.etiquetas.some(e => e.tom === 'bad') ? 'bad' : 'warn';
       return `<article class="vgalc t-${tom}" data-vgalk="${escA(k)}">
@@ -498,7 +518,7 @@ function vgHtml() {
   if (VG.rel) return vgRelHtml();
   if (VG.feitos && VG.feitos.aberto) return vgFeitosHtml();
   const R = VG.cfg.repos || [], falta = VG.sug.filter(s => !R.some(r => r.slug.toLowerCase() === s.toLowerCase())).slice(0, 8);
-  const prs = vgVisiveis(), total = VG.prs.length, nSel = vgSelecionados().length, nRod = vgNRodando(), nEsp = VG.espera.length;
+  const prs = vgVisiveis(), total = vgDoProj().length, nSel = vgSelecionados().length, nRod = vgNRodando(), nEsp = VG.espera.length;
   const todosVis = prs.length > 0 && prs.every(p => VG.sel[vgChave(p)]), comRev = VG.prs.filter(p => p.revisadoEm || (p.achados || []).length).length;
   const feitos = vgFeitosHoje();
   return `<div class="vgpg">
@@ -513,14 +533,18 @@ function vgHtml() {
     </header>
     ${VG.msg ? `<p class="vgnota">${esc(VG.msg)}</p>` : ''}
     ${(VG.erros || []).map(e => `<p class="vgnota bad">${esc(e)}</p>`).join('')}
-    ${vgAlertasHtml()}
-    <section class="vgsec"><h2>Repositórios <small>${R.length ? R.length + ' na lista' : ''}</small></h2>
+    <div class="vgcols">
+    <aside class="vgside" aria-label="projetos vigiados">
+      <h2>Projetos <small>${R.length ? R.length + ' na lista' : ''}</small></h2>
+      ${R.length > 1 ? (() => { const n = vgProjNumeros(VG.prs, ''); return `<div class="vgrepo vgrepo-todos${VG.proj ? '' : ' on'}"><button type="button" class="vgrepo-n" data-vgproj="" aria-pressed="${!VG.proj}"><span class="vgrepo-t"><b>Todos os projetos</b></span>${n.alertas ? `<span class="sbcnt vgrepo-a">${n.alertas}</span>` : ''}<span class="vgrepo-c">${n.abertos ? nPl(n.abertos, 'PR aberto', 'PRs abertos') : 'nenhum PR aberto'}</span></button></div>`; })() : ''}
       ${R.length ? R.map(vgRepoHtml).join('') : '<p class="cmdhint">Nenhum repositório ainda. Adicione o primeiro abaixo.</p>'}
       <form class="vgadd" id="vgAdd"><input class="in" id="vgNovo" placeholder="dono/repositório ou o endereço do GitHub" autocomplete="off" spellcheck="false" aria-label="repositório pra vigiar"><button class="btn sm" type="submit">adicionar</button></form>
       ${falta.length ? `<div class="vgsug"><span class="cmdhint">Dos seus projetos:</span>${falta.map(s => `<button type="button" class="cmdchip" data-vgsug="${escA(s)}">+ ${esc(s)}</button>`).join('')}</div>` : ''}
       <p class="cmdhint">"Rodar provas" deixa o agente executar código do PR numa pasta isolada pra confirmar cada suspeita. Sem isso ele só lê, e tudo sai como suspeita.</p>
-    </section>
-    <section class="vgsec"><h2>Pull requests <small>${total ? total + ' abertos' + (prs.length !== total ? ' · mostrando ' + prs.length : '') + ' · ' + feitos + (feitos === 1 ? ' revisão automática hoje' : ' revisões automáticas hoje') : ''}${nRod || nEsp ? ' · revisando ' + nRod + ' de ' + VG_VAGAS + (nEsp ? ', ' + nEsp + ' na espera' : '') : ''}</small></h2>
+    </aside>
+    <div class="vgmain">
+    ${vgAlertasHtml()}
+    <section class="vgsec"><h2>${VG.proj ? 'PRs de ' + esc(VG.proj.split('/').pop()) : 'Pull requests'} <small>${total ? total + ' abertos' + (prs.length !== total ? ' · mostrando ' + prs.length : '') + ' · ' + feitos + (feitos === 1 ? ' revisão automática hoje' : ' revisões automáticas hoje') : ''}${nRod || nEsp ? ' · revisando ' + nRod + ' de ' + VG_VAGAS + (nEsp ? ', ' + nEsp + ' na espera' : '') : ''}</small></h2>
       ${total ? `<div class="vgbar">
         <label class="vgtg vgbar-t" title="Marcar todos os PRs que estão aparecendo"><input type="checkbox" id="vgTodos"${todosVis ? ' checked' : ''}${prs.length ? '' : ' disabled'}> todos</label>
         <input class="in vgbar-q" id="vgBusca" type="search" value="${escA(VG.busca)}" placeholder="pesquisar: número, título, autor, repositório, arquivo…" autocomplete="off" spellcheck="false" aria-label="pesquisar pull requests">
@@ -528,9 +552,10 @@ function vgHtml() {
         <button type="button" class="btn sm${nSel ? ' primary' : ''}" id="vgRevMarc"${nSel ? '' : ' disabled'} title="Revisa os PRs marcados, até ${VG_VAGAS} ao mesmo tempo">Revisar marcados${nSel ? ' (' + nSel + ')' : ''}</button>
         <button type="button" class="btn sm" id="vgRelGera"${nSel || comRev ? '' : ' disabled'} title="Um documento com os problemas encontrados nos PRs marcados (ou em todos os já revisados, se nenhum estiver marcado)">Gerar relatório${nSel ? ' (' + nSel + ')' : ''}</button>
       </div>` : ''}
-      ${prs.length ? prs.map(vgPrHtml).join('') : `<p class="cmdhint">${total ? 'Nenhum PR bate com a pesquisa. ' + (VG.busca ? 'Só aparecem os PRs ABERTOS dos repositórios da lista.' : '') : R.length ? (VG.quando ? 'Nenhum PR aberto nos repositórios da lista.' : 'Clique em "Conferir agora" pra buscar os PRs abertos.') : 'Os PRs aparecem aqui depois que você adicionar um repositório.'}</p>`}
+      ${prs.length ? (VG.proj || R.length < 2 ? prs.map(vgPrHtml).join('') : vgGrupos(prs).map(g => `<div class="vggrp"><h3 class="vggrp-h"><button type="button" data-vgproj="${escA(g.slug)}" title="Mostrar só este projeto">${esc(String(g.slug).split('/').pop())}</button><small class="mono">${esc(String(g.slug).split('/')[0])}</small><small>${nPl(g.prs.length, 'PR', 'PRs')}${g.alertas ? ' · ' + g.alertas + ' em alerta' : ''}</small></h3>${g.prs.map(vgPrHtml).join('')}</div>`).join('')) : `<p class="cmdhint">${total ? 'Nenhum PR bate com a pesquisa. ' + (VG.busca ? 'Só aparecem os PRs ABERTOS dos repositórios da lista.' : '') : R.length ? (VG.quando ? 'Nenhum PR aberto nos repositórios da lista.' : 'Clique em "Conferir agora" pra buscar os PRs abertos.') : 'Os PRs aparecem aqui depois que você adicionar um repositório.'}</p>`}
       ${VG.quando ? `<p class="cmdhint">Última conferência ${typeof cmdHa === 'function' ? cmdHa(VG.quando) : ''}.</p>` : ''}
     </section>
+    </div></div>
   </div>`;
 }
 function vgPaint() {
@@ -545,9 +570,10 @@ function vgPaint() {
 function vgEscolhidos(k) { const p = VG.prs.find(x => vgChave(x) === k), m = VG.marcados[k]; return m || (p ? (p.achados || []).map((_, i) => i) : []); }
 
 async function vgClick(e) {
-  const b = e.target.closest('[data-vgabre],[data-vgrevisa],[data-vgpara1],[data-vgrel1],[data-vgcomenta],[data-vgenvia],[data-vgcancela],[data-vgtarefa],[data-vgcopia],[data-vglink],[data-vgtira],[data-vgsug],[data-vgver],[data-vglido],[data-vgnaolido],#vgLidoTodos,#vgFeitos,#vgFeitosVolta,#vgAgora,#vgPara,#vgRevMarc,#vgRelGera,#vgRelVolta,#vgRelCopia,#vgRelSalva,#vgRelPasta');
+  const b = e.target.closest('[data-vgabre],[data-vgrevisa],[data-vgpara1],[data-vgrel1],[data-vgcomenta],[data-vgenvia],[data-vgcancela],[data-vgtarefa],[data-vgcopia],[data-vglink],[data-vgtira],[data-vgsug],[data-vgproj],[data-vgver],[data-vglido],[data-vgnaolido],#vgLidoTodos,#vgFeitos,#vgFeitosVolta,#vgAgora,#vgPara,#vgRevMarc,#vgRelGera,#vgRelVolta,#vgRelCopia,#vgRelSalva,#vgRelPasta');
   if (!b) return;
   const d = b.dataset;
+  if (d.vgproj !== undefined) { VG.proj = VG.proj === d.vgproj ? '' : d.vgproj; return vgPaint(); }
   if (b.id === 'vgFeitos') return vgFeitosAbrir();
   if (b.id === 'vgFeitosVolta') { VG.feitos.aberto = false; return vgPaint(); }
   if (b.id === 'vgRevMarc') return vgRevisarMarcados();
@@ -648,6 +674,8 @@ function vgMount() {
   const pg = $id('vigiaPage'); if (!pg || VG.montado) return; VG.montado = true;
   pg.addEventListener('click', vgClick);
   pg.addEventListener('change', vgChange);
+  /* "ajustes" de um projeto aberto à mão continua aberto quando a tela é redesenhada */
+  pg.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.vgcfg; if (k === undefined) return; if (e.target.open) VG.cfgAberto = k; else if (VG.cfgAberto === k) VG.cfgAberto = ''; }, true);
   pg.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.vgtexto; if (k) VG.rascunho[k] = e.target.value; if (e.target.id === 'vgFeitosQ') { VG.feitosQ = e.target.value; vgPaint(); } if (e.target.id === 'vgBusca') { VG.busca = e.target.value; vgPaint(); } });
   pg.addEventListener('submit', e => { if (e.target.id === 'vgAdd') { e.preventDefault(); const i = $id('vgNovo'), v = i.value; i.value = ''; vgAdicionar(v); } });
 }

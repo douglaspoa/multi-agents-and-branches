@@ -348,6 +348,13 @@ try{
     /* rodar provas: ligar pede confirmação explicando o risco */
     let aviso=''; askYes=async(m)=>{ aviso=m; return false; }; const cb=pg.querySelector('[data-vgrodar="0"]'); cb.checked=true; cb.dispatchEvent(new Event('change', { bubbles:true })); await sleep(300); askYes=askOrig;
     await ok('vigia: ligar "rodar provas" avisa que é código de terceiros rodando na máquina, e o "não" mantém desligado', /EXECUTAR código dos PRs/.test(aviso) && /confia em quem abre PR/.test(aviso) && VG.cfg.repos[0].rodar===false, aviso.slice(0,80));
+    /* layout em duas colunas (10/12): projetos à esquerda; à direita os PRs separados por projeto; clicar num projeto mostra só ele */
+    { const cols=pg.querySelector('.vgcols'), lado=pg.querySelector('.vgside'), eu=lado && lado.getBoundingClientRect(), dr=pg.querySelector('.vgmain').getBoundingClientRect(), grp=[...pg.querySelectorAll('.vggrp-h button')].map(b=>b.textContent);
+      const ladoALado=innerWidth<=860 || (eu.right<=dr.left+1 && Math.abs(eu.top-dr.top)<4), semVazar=pg.scrollWidth<=pg.clientWidth+1;
+      await ok('vigia: projetos numa coluna à esquerda e os PRs à direita, separados por projeto (o que tem alerta primeiro)', !!cols && ladoALado && semVazar && grp.join(',')==='loja-api,loja-web' && lado.querySelectorAll('[data-vgproj]').length===3 && /Todos os projetos/.test(lado.textContent) && !!lado.querySelector('.vgrepo-a'), 'janela='+innerWidth+' lado='+Math.round(eu.left)+'-'+Math.round(eu.right)+' dir='+Math.round(dr.left)+' grupos='+grp.join(','));
+      lado.querySelector('[data-vgproj="minha-org/loja-web"]').click(); await sleep(250); const so=[...pg.querySelectorAll('.vgpr .vgnum')].map(x=>x.textContent).join(','), tit=pg.querySelector('.vgmain .vgsec:last-child h2').textContent, semAl=!pg.querySelector('#vgAlertas'), aberto=pg.querySelector('.vgrepo.on .vgcfg').open;
+      pg.querySelector('.vgside [data-vgproj=""]').click(); await sleep(250);
+      await ok('vigia: clicar num projeto mostra só os PRs e alertas dele (e abre os ajustes dele); "Todos os projetos" volta', so==='#15,#14,#12' && /PRs de loja-web/.test(tit) && semAl && aberto && pg.querySelectorAll('.vgpr').length===4 && !!pg.querySelector('#vgAlertas'), so+' | '+tit.slice(0,50)+' semAl='+semAl+' aberto='+aberto); }
     /* alertas (09/12): PR com problema fica no topo, com o autor, até a pessoa marcar que leu; o contador aparece no menu */
     { const k31='minha-org/loja-api#31', p31=VG.prs.find(x=>x.number===31), al=()=>pg.querySelector('#vgAlertas'), cnt=document.getElementById('vigiaCnt');
       const c0=al() && al().querySelectorAll('.vgalc').length, tA=al() ? al().textContent.replace(/\s+/g,' ') : '';

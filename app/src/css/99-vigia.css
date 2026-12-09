@@ -1,5 +1,5 @@
 /* Starfork — Vigia de PRs (09/12): repositórios vigiados, PRs abertos e os achados de cada um */
-.vgpg{max-width:980px;width:100%;margin:0 auto;padding:26px 28px 60px;display:flex;flex-direction:column;gap:22px;min-width:0}
+.vgpg{max-width:1360px;width:100%;margin:0 auto;padding:26px 28px 60px;display:flex;flex-direction:column;gap:22px;min-width:0}
 .vgh{display:flex;gap:20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
 .vgh h1{margin:0 0 6px;font-size:22px;letter-spacing:-.01em}
 .vgh p{margin:0;color:var(--text-2);max-width:62ch;line-height:1.5}
@@ -122,3 +122,34 @@
 .vgft td.nw{white-space:nowrap;color:var(--text-2)}
 .vgft td b{display:block;font-weight:600}
 .vgft td small{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:2px}
+
+/* duas colunas (10/12): projetos à esquerda, alertas e PRs do projeto escolhido à direita */
+.vgcols{display:grid;grid-template-columns:minmax(240px,290px) minmax(0,1fr);gap:28px;align-items:start;min-width:0}
+.vgside{display:flex;flex-direction:column;gap:8px;min-width:0;position:sticky;top:0}
+.vgside h2{margin:0 0 2px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:600;display:flex;gap:10px;align-items:baseline}
+.vgside h2 small{text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted)}
+.vgmain{display:flex;flex-direction:column;gap:22px;min-width:0}
+.vgside .vgrepo{display:block;padding:0;overflow:hidden}
+.vgside .vgrepo.on{border-color:var(--accent-line);background:var(--accent-soft)}
+.vgrepo-n{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:10px 12px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0}
+.vgrepo-n:hover{background:var(--accent-soft)}
+.vgrepo-t{display:flex;flex-direction:column;gap:1px;min-width:0}
+.vgrepo-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.vgrepo-t small{color:var(--muted);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vgrepo-a{background:var(--st-err);margin-left:0}
+.vgrepo-c{grid-column:1/-1;color:var(--text-2);font-size:var(--fs-xs)}
+.vgcfg{border-top:1px solid var(--border);padding:0 12px}
+.vgcfg summary{cursor:pointer;color:var(--muted);font-size:var(--fs-xs);padding:7px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vgcfg[open]{padding-bottom:10px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.vgcfg .vgtg{white-space:normal}
+.vgcfg .vgtg-s{flex-direction:column;align-items:flex-start;gap:4px;width:100%}
+.vgcfg .vgtg-s select.in{width:100%;max-width:none}
+.vgside .vgadd{flex-wrap:wrap}
+.vgside .vgadd .in{flex:1 1 150px}
+.vggrp{display:flex;flex-direction:column;gap:10px;min-width:0}
+.vggrp+.vggrp{margin-top:10px}
+.vggrp-h{margin:4px 0 0;display:flex;gap:10px;align-items:baseline;font-size:15px;font-weight:600;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.vggrp-h button{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.vggrp-h button:hover{color:var(--accent)}
+.vggrp-h small{font-weight:400;color:var(--muted);font-size:var(--fs-xs)}
+@media (max-width:860px){.vgcols{grid-template-columns:minmax(0,1fr);gap:20px}.vgside{position:static}}
