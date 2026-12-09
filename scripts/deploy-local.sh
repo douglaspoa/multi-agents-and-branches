@@ -92,7 +92,7 @@ while comando_respondendo && [ "$espera" -lt 480 ]; do
   [ "$espera" -eq 0 ] && echo "→ o Comando (ou uma revisão do Vigia) está trabalhando agora — esperando terminar antes de fechar o app…"
   sleep 3; espera=$((espera+3))
 done
-[ "$espera" -ge 480 ] && echo "→ seguiu ocupado por 8 min — fechando mesmo assim""
+[ "$espera" -ge 480 ] && echo "→ seguiu ocupado por 8 min — fechando mesmo assim"
 # mata o app pelos dois nomes (o instalado pode ainda ser o Constellation.app de antes do rename)
 pkill -x Starfork 2>/dev/null || true
 pkill -x Constellation 2>/dev/null || true
