@@ -237,7 +237,6 @@ function trkLinks(){ try{ return JSON.parse(lsGet('trk:links')||'{}'); }catch(_)
 function trkTaskCode(t){ const l=trkLinks()[t.id]; if(l) return l; const c=(typeof issueCodeOf==='function')?issueCodeOf(t):null; if(c) return c;
   const u=t.issueUrl||''; const hit=u&&trkIssues.find(i=>i.url===u||u.endsWith('/'+i.code)); return hit?hit.code:null; }
 function trkTasksFor(code){ return ((typeof state!=='undefined'&&state.tasks)||[]).filter(t=>trkTaskCode(t)===code); }
-function trkTaskKind(t){ const s=t.status; if(s==='done'||s==='merged') return 'done'; if(['draft','queued','cancelled'].includes(s)) return null; return 'doing'; }
 // ---------- issue ↔ tarefa LIGADAS nas duas pontas (mesa 09/10, D2/D3) ----------
 // Fonte de verdade = o CARTÃO (spec.issueCode + issue_url): a issue enxerga a tarefa de QUALQUER pessoa do time (antes: só
 // as tarefas desta máquina). trk:links continua como atalho local (tarefa sem cartão). O status do painel anda sozinho

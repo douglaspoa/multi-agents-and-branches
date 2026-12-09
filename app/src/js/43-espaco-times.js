@@ -731,17 +731,6 @@ async function cloudCatalog(orgId, isAdmin){
   }catch(e){ el.textContent=humanErr(e,'Não consegui carregar').msg; }
 }
 
-/* ---- F4 (fatia): visão da organização pra owner/admin + chave de licença ---- */
-async function cloudOrgView(){
-  // RLS: admin enxerga as tasks de todos os times da org — agrega por time
-  const [tasks, teams]=await Promise.all([
-    sbGet('tasks?select=team_id,status,cost_usd&limit=1000'),
-    sbGet('teams?select=id,name&order=name'),
-  ]);
-  const by={};
-  for(const t of tasks){ const b=by[t.team_id]||(by[t.team_id]={n:0,run:0,done:0,usd:0}); b.n++; if(['review','delivered','done','merged'].includes(t.status)) b.done++; else if(t.status!=='backlog') b.run++; b.usd+=(+t.cost_usd||0); }
-  return teams.map(tm=>({ name:tm.name, ...(by[tm.id]||{n:0,run:0,done:0,usd:0}) }));
-}
 
 /* ===== ABAS: expõe openers do bloco 1 e re-aponta os botões pra abrir como aba ===== */
 window.openCloud = ()=>{ if(typeof ajustesOpen==='function') ajustesOpen('perfil'); else openCloud(); };

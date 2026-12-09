@@ -119,7 +119,6 @@ function auPassMeter(inputId){
   box.querySelectorAll('[data-r]').forEach(li=>li.classList.toggle('ok', !!st.rules[li.dataset.r]));
 }
 function auErr(e){ if(e&&e.info) return authErrPt(e); return errShort(e); }
-function auValidEmail(v){ return authValidEmail(v); }
 // Erro de servidor → campo certo (ou caixa geral) + próximos passos + código pequeno quando desconhecido
 function auFail(e, o){
   o=o||{}; const i=authErrInfo(e); au.busy=false; au.err={}; au.acts=null;

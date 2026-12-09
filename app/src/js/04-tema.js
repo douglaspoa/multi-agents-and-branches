@@ -11,7 +11,6 @@ function temaResolve(pref, sysDark){ pref=temaPrefNorm(pref); return pref==='sys
 // @tema-puro-fim
 const TEMA_MQ=(typeof matchMedia==='function')?matchMedia('(prefers-color-scheme: dark)'):null;
 function temaPref(){ return temaPrefNorm(lsGet('theme')); }
-function temaAtual(){ return document.documentElement.dataset.theme==='dark'?'dark':'light'; }
 function temaApply(){
   const t=temaResolve(temaPref(), !!(TEMA_MQ && TEMA_MQ.matches)), el=document.documentElement;
   if(el.dataset.theme===t) return false;

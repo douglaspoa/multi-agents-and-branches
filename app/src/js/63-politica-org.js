@@ -144,7 +144,6 @@ function orgCur(){ return (typeof cloudData!=='undefined' && cloudData && cloudD
 function orgMe(){ return typeof cloudUserId==='function'?cloudUserId():''; }
 function orgIsAdmin(){ const r=typeof cloudData!=='undefined'&&cloudData?cloudData.meRole:''; return r==='owner'||r==='admin'; }
 // a RLS de `orgs` (0001: orgs_update) só deixa o DONO da org gravar — o formulário da política é só dele
-function orgIsOwner(){ return typeof cloudData!=='undefined' && !!cloudData && cloudData.meRole==='owner'; }
 function orgCloudOk(){ return orgSessOk() && orgCloudPaid(orgCur(), typeof myBilling!=='undefined'?myBilling:null, Date.now()); }
 
 // P14: a política vigente (null = nenhuma). Sem sessão/Grátis: null sem tocar na rede. Offline com sessão: a última lida.

@@ -684,7 +684,6 @@ function ideiaRender(){
   if(fid){ const el=$id(fid); if(el){ el.focus(); if(sel && typeof el.setSelectionRange==='function') try{ el.setSelectionRange(sel[0], sel[1]); }catch(_){ } } }
   ideiaWire(body);
 }
-function ideiaPillLabel(){ return typeof aiChatRunLabel==='function'?aiChatRunLabel():'IA padrão'; }
 // lista compacta (fica pra quem ainda chama — a lista de verdade mora em Fábrica › Sessões)
 function ideiaRecentHtml(n, compact){
   const l=(IDEIA.list||[]).slice(0,n||8); if(!l.length) return '';

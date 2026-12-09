@@ -167,7 +167,6 @@ function orqWireOpeners(root){ (root||document).querySelectorAll('[data-orq]').f
 window.orqRailRows=orqRailRows; window.orqBoardHtml=orqBoardHtml; window.orqWireOpeners=orqWireOpeners;
 // F4 · D7: "Dividir" deixou de ser modo — esta tela é o RESULTADO "várias em etapas" da Nova demanda (mesmo motor do
 // orquestrador: etapas locais coordenadas por prova). Cabeçalho no padrão de página; "1 tarefa" volta pra conversa.
-function orqSeg(){ return ''; }
 if(typeof VIEW_META!=='undefined' && VIEW_META.orq) VIEW_META.orq.title='Nova demanda';
 function orqHeadHtml(){
   const p=orq.step==='plan'?orq.plan:null, nObj=p?p.phases.reduce((a,x)=>a+(x.objectives||[]).length,0):0;
