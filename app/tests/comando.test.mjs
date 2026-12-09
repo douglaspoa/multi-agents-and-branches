@@ -228,7 +228,7 @@ test('caso real 12/11 (5): conferir NÃO escreve no terminal do agente; erro de 
   assert.ok(/O QUE VOCÊ JÁ RESPONDEU SOBRE ESTA TAREFA/.test(conf) && /lsSet\(cmdPvKey\(id\), JSON\.stringify\(mem\.slice\(-3\)\)\)/.test(conf) && !/--resume|aiCallResumeSafe/.test(conf), 'memória do porta-voz vai no pedido; ele não grava sessão');
   assert.ok(/case 'perguntar': cmdConferir\(it\.id, it\.text\)/.test(JS) && /case 'perguntar-direto': cmdAskAgent/.test(JS), 'perguntar = conferir; escrever no terminal só pelo botão "Perguntar direto ao agente"');
   assert.match(C.cmdPlanPrompt({ refs:[], pedido:'x' }), /DOIS agentes: o executor \(trabalha\) e o porta-voz \(só lê e responde\)/);
-  const RS = read('../src-tauri/src/lib.rs');
+  const RS = read('../src-tauri/src/lib.rs') + read('../src-tauri/src/comando.rs'); // o lado Rust do Comando saiu do lib.rs (comando.rs)
   const pv = RS.slice(RS.indexOf('fn comando_portavoz_inner('), RS.indexOf('fn comando_portavoz_inner(') + 2600);
   assert.ok(/comando_portavoz,/.test(RS) && /comando_portavoz_stop,/.test(RS) && /Read,Grep,Glob,LS,Bash\(git log:\*\)/.test(pv) && /current_dir\(&wt\)/.test(pv) && !/"--resume"/.test(pv) && /--no-session-persistence/.test(pv) && /--setting-sources/.test(pv) && !/Edit|Write/.test(pv), 'porta-voz: só leitura, sem gravar sessão e sem os ganchos da pasta da tarefa');
   const TR = read('../src-tauri/src/term.rs');
@@ -251,7 +251,7 @@ test('comando direto "/" e "@": sem IA, na hora; perigo ainda pede o sim', () =>
   for (const a of Object.values(C.CMD_SLASH)) assert.ok(C.CMD_ACOES[a], 'apelido aponta pra ação que existe: ' + a);
   for (const a of ['aprovar', 'pedir_alteracao', 'abrir_pr', 'responder', 'criar_demanda', 'trocar_projeto']) assert.ok(C.CMD_ACOES[a], a);
   assert.ok(C.CMD_SEM_TAREFA.has('criar_demanda') && C.CMD_SEM_TAREFA.has('trocar_projeto') && /SOMENTE com o objeto JSON/.test(C.CMD_PLAN_SYS));
-  const RS = read('../src-tauri/src/lib.rs'), pl = RS.slice(RS.indexOf('fn comando_plan('), RS.indexOf('fn comando_plan(') + 1900);
+  const RS = read('../src-tauri/src/comando.rs'), pl = RS.slice(RS.indexOf('fn comando_plan('), RS.indexOf('fn comando_plan(') + 1900);
   assert.ok(/--strict-mcp-config/.test(pl) && /"--tools", ""/.test(pl) && /--system-prompt/.test(pl) && /--no-session-persistence/.test(pl) && /claude-sonnet-5/.test(pl), 'plano no modo enxuto: sem ferramentas, sem MCP, modelo médio');
   assert.ok(/fn comando_log\(/.test(RS) && /comando\.jsonl/.test(RS) && /invokeQuiet\('comando_log'/.test(JS) && /via:'decisao'/.test(JS), 'diário: pedido, plano e a decisão da pessoa');
   assert.ok(/id="cmdVoz"/.test(JS) && /lsGet\('cmdvoz'\)/.test(JS), 'voz: escolhe entre as instaladas no sistema');

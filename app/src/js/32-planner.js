@@ -316,7 +316,6 @@ function plScopeLabel(owns){
   let dirs=0, files=0; list.forEach(g=>{ const last=g.replace(/\/+$/,'').split('/').pop()||''; if(/\/$|\*\*?$/.test(g)||!/\.[a-z0-9]+$/i.test(last)) dirs++; else files++; });
   const pl=(n,a,b)=>n+' '+(n===1?a:b); return [dirs?pl(dirs,'pasta','pastas'):'', files?pl(files,'arquivo','arquivos'):''].filter(Boolean).join(' e ');
 }
-function plCostHuman(lo, hi, rate){ if(!(hi>0)) return '—'; const mid=(lo+hi)/2*(rate>0?rate:5.5); return '~R$ '+Math.max(1, Math.round(mid)); }
 // PURA: f = { kind, guess, engine, model, owns:[], tasks, costLo, costHi, rate } → HTML. F4: a prévia de 6 chips virou 3
 // (Entrega · Mexe em · IA); Tipo e IA também ficam no composer; o custo foi pra linha "Previsão"; "Vira" virou o seletor
 // Resultado. Descreve o que o plCreate/plCreateEpic VÃO criar (ndKindCreate). Testada em app/tests/nova-demanda.test.mjs

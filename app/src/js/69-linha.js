@@ -26,7 +26,6 @@ function lnDia(s){
   const d=new Date(+m[1], +m[2]-1, +m[3]);
   return (d.getFullYear()===+m[1] && d.getMonth()===+m[2]-1 && d.getDate()===+m[3]) ? d : null;
 }
-function lnIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function lnDM(d){ return d?String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'):''; }
 // data digitada no formato do Brasil → "AAAA-MM-DD" ('' = vazio · null = inválida). Aceita d/m/aa, dd/mm/aaaa e AAAA-MM-DD.
 function linhaDataBR(txt){

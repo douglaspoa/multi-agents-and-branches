@@ -564,20 +564,6 @@ async function openPr(t){
   const base=($id('prBase')||{}).value||'main';
   prPrepOpen(t.id, base);
 }
-// manda o agente endereçar TODOS os comentários em aberto. Devolve true/false (quem chamou decide se troca de tela).
-async function reworkFromPr(taskId, btnEl){
-  const btn=btnEl||$id('prRework');
-  const orig=btn?btn.innerHTML:'';
-  if(btn){ btn.disabled=true; btn.textContent='enviando…'; }
-  try{
-    // o que você ignorou aqui NÃO vai pro agente (antes a contagem do botão e o envio discordavam)
-    await invoke('rework_from_pr',{ taskId, ignored:[...prIgnSet(taskId)] });
-    if(btn){ btn.textContent='✓ enviado ao agente'; }
-    prCache[taskId]=undefined; lastSig=''; await refresh();
-    return true;
-  }
-  catch(e){ showErr(e, 'Falha ao mandar corrigir'); if(btn){ btn.disabled=false; btn.innerHTML=orig; } return false; }
-}
 // merge SEMPRE squash. Crítica 05/11: a aba PR tinha OUTRA régua (o aceite por requisito) e um sim/não com jargão.
 // Agora "Integrar na main" de qualquer tela é o mesmo: aprovarTarefa (80) — portões do apDecide, 4 s com Desfazer, merge
 // — mostrado no painel de provas da Revisão (onde aparecem o porquê de um bloqueio e a contagem).

@@ -441,11 +441,6 @@ async function apAceitarTodos(t, motivo){
   }
   return ch ? rvStSave(t.id) : true;
 }
-// espera a janela "Preparando o PR" (21) terminar: ela é de quem decide se a verificação falhar
-async function apEsperaPreparo(id){
-  const t0=Date.now();
-  while(typeof prepRunning!=='undefined' && prepRunning.has(id) && Date.now()-t0<15*60000) await new Promise(r=>setTimeout(r, 400));
-}
 function apBusy(id, tx){ if(tx) AP.busy[id]={ tx }; else delete AP.busy[id]; apRefresh(); }
 /**
  * APROVAR — uma ação, SEM sair de onde a pessoa está (Meu trabalho, Central, fila, épico): portões → aceitar os requisitos
@@ -984,7 +979,6 @@ function apCtx(){
   if(t.kind==='task' && typeof fwMode!=='undefined' && fwMode==='revisao' && typeof rvViewOf==='function' && rvViewOf(t.taskId)==='provas') return 'task';
   return '';
 }
-function apMeuIds(){ return (typeof meuEvAtual!=='undefined'?meuEvAtual:[]).map(x=>x.tid).filter(Boolean); }
 document.addEventListener('keydown', (e)=>{
   if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || apTyping(e.target) || apModalAberto()) return;
   const k=e.key.length===1?e.key.toLowerCase():e.key;

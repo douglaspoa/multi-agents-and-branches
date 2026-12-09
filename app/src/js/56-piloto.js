@@ -50,7 +50,6 @@ function pilotoValidate(f){
   return { ok:true, args:{ idea, platform, name:String(f.name||'').trim()||null, engine, model:String(f.model||'').trim()||null, parallel, attempts, budgetUsd:cap.cap } };
 }
 const pilotoUsd=v=>'US$ '+(+v||0).toFixed(2).replace('.',',');
-function pilotoBrl(v){ return typeof fmtUsdBr==='function'?fmtUsdBr(+v||0):pilotoUsd(v); }
 const PIL_CHECK='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>';
 // etapas (o mesmo visual dos passos da Ideia e da Tarefa): ok/atual/próxima/parou aqui
 function pilotoStagesHtml(items){ // [{label, st:'done'|'now'|'next'|'stop'|'fail', small?}]

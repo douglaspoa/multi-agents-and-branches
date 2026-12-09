@@ -41,7 +41,6 @@ function rqIsUiPath(p){
   if(/\.(css|scss|sass|less|styl|html?|svg|png|jpe?g|gif|webp|ico|jsx|tsx|vue|svelte|astro|mdx?)$/.test(s)) return true;
   return /(^|\/)(\.cardume|styles?|css|components?|ui|views?|pages?|screens?|layouts?|templates?|assets|public|static|theme|i18n|locales?|frontend|client|web)\//.test(s);
 }
-function rqOutsideUi(files){ return (files||[]).filter(f=>!rqIsUiPath(f)); }
 /** ≡ changeRequestText (src/revisao-alteracao.ts): a mensagem ÚNICA de um pedido de alteração. */
 function rqChangeText(r){
   r=r||{}; const text=String(r.text==null?'':r.text).trim(); if(!text) return '';
