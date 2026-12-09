@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../src/js/88-vigia.js', import.meta.url), 'utf8');
-const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgGithub, vgVeredito, vgLista, vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx, vgProblema, vgAlerta, vgAlertas, vgAlertaTx, vgMudancasMd, vgFiltra, vgBusca, vgFeitosFiltra, vgFeitoTx, vgGrupos, vgProjNumeros };')();
+const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgFrase, vgGithub, vgVeredito, vgLista, vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx, vgProblema, vgAlerta, vgAlertas, vgAlertaTx, vgMudancasMd, vgFiltra, vgBusca, vgFeitosFiltra, vgFeitoTx, vgGrupos, vgProjNumeros };')();
 const A = [
   { gravidade: 'critica', tipo: 'seguranca', titulo: 'SQL montado com texto do usuário', arquivo: 'src/pedidos.ts', linha: 42, explicacao: 'O filtro entra direto na consulta.', confirmado: true, prova: 'node .vigia-prova/sql.js → devolveu pedidos de outro cliente', correcao: 'Use parâmetros ($1).' },
   { gravidade: 'media', tipo: 'qualidade', titulo: 'Erro engolido no catch', arquivo: 'src/frete.ts', linha: 10, explicacao: 'O catch vazio esconde a falha.', confirmado: false, prova: '', correcao: 'Propague o erro.' },
@@ -282,4 +282,12 @@ test('veredito da leitura e a lista com os alertas primeiro', () => {
   const ok = { slug: 'o/r', number: 50, estado: 'pronto', revisadoSha: 's', achados: [] }, fila = { slug: 'o/r', number: 40, estado: 'fila' };
   const L = V.vgLista([ok, fila, Object.assign({}, PR)]);
   assert.deepEqual(L.alertas.map(p => p.number), [31]); assert.deepEqual(L.resto.map(p => p.number), [50, 40]);
+});
+
+test('achado de relance: a frase da IA ou, em revisão antiga, a primeira frase da explicação — sem crases nem corte no nome do arquivo', () => {
+  assert.equal(V.vgFrase({ emUmaFrase: 'Qualquer usuário cria integração em `outra` empresa.', explicacao: 'x' }).frase, 'Qualquer usuário cria integração em outra empresa.');
+  assert.equal(V.vgFrase({ explicacao: 'A rota lê `companyId` do corpo em handler.ts e faz INSERT sem checar. Qualquer usuário autenticado cria integração.' }).frase, 'A rota lê companyId do corpo em handler.ts e faz INSERT sem checar.');
+  assert.equal(V.vgFrase({ explicacao: 'curta' }).frase, 'curta');
+  assert.ok(V.vgFrase({ explicacao: 'palavra '.repeat(80) }).frase.length <= 220);
+  assert.equal(V.vgFrase({}).frase, '');
 });
