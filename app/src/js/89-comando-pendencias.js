@@ -9,15 +9,25 @@ const CMD_PEND = new Set(['anotar_pendencia', 'ligar_pendencia', 'concluir_pende
 function pdNorm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
 
 /** Uma pendência nova. Puro. */
-function pdNova(texto, agora, id) {
-  return { id: id || ('p' + (agora || 0).toString(36) + Math.random().toString(36).slice(2, 6)), texto: String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 400), criada: agora || 0, feita: false, feitaEm: 0, tarefas: [], avisada: false };
+function pdNova(texto, agora, id, detalhe) {
+  const p = { id: id || ('p' + (agora || 0).toString(36) + Math.random().toString(36).slice(2, 6)), texto: String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 400), criada: agora || 0, feita: false, feitaEm: 0, tarefas: [], avisada: false };
+  const d = String(detalhe || '').trim(); if (d) p.detalhe = d.slice(0, 12000);
+  return p;
+}
+/** O que a pessoa disse numa tacada só (lembrete + o material colado) → { texto curto, detalhe }. Puro.
+ *  Texto curto fica como veio; texto longo vira a 1ª frase (até 140) e o resto inteiro vai pro detalhe. */
+function pdReparte(texto, detalhe) {
+  const t = String(texto || '').trim(), d = String(detalhe || '').trim();
+  if (t.length <= 180) return { texto: t.replace(/\s+/g, ' '), detalhe: d };
+  const uma = t.replace(/\s+/g, ' '), fim = uma.slice(0, 140).search(/[.!?;\n](\s|$)/), curto = (fim > 30 ? uma.slice(0, fim) : uma.slice(0, 137).replace(/\s+\S*$/, '') + '…');
+  return { texto: curto, detalhe: d ? d + '\n\n' + t : t };
 }
 
 /** A lista como veio do disco → só o que a tela entende. Puro. */
 function pdSaneia(lista) {
   const vistos = new Set();
   return (Array.isArray(lista) ? lista : []).filter(p => p && typeof p === 'object' && p.id && String(p.texto || '').trim() && !vistos.has(p.id) && vistos.add(p.id)).slice(0, 500).map(p => ({
-    id: String(p.id), texto: String(p.texto).replace(/\s+/g, ' ').trim().slice(0, 400), criada: +p.criada || 0, feita: !!p.feita, feitaEm: +p.feitaEm || 0, avisada: !!p.avisada,
+    id: String(p.id), texto: String(p.texto).replace(/\s+/g, ' ').trim().slice(0, 400), criada: +p.criada || 0, feita: !!p.feita, feitaEm: +p.feitaEm || 0, avisada: !!p.avisada, ...(String(p.detalhe || '').trim() ? { detalhe: String(p.detalhe).trim().slice(0, 12000) } : {}),
     tarefas: (Array.isArray(p.tarefas) ? p.tarefas : []).filter(t => t && t.id).slice(0, 40).map(t => ({ id: String(t.id), code: String(t.code || ''), title: String(t.title || '').slice(0, 160), repo: String(t.repo || '') })),
   }));
 }
@@ -49,7 +59,7 @@ function pdTexto(lista, estadoDe) {
   const A = (lista || []).filter(p => !p.feita), F = (lista || []).filter(p => p.feita);
   if (!A.length && !F.length) return 'A pessoa não tem nenhuma pendência anotada.';
   const linha = (p, i) => { const e = pdEstado(p, estadoDe), t = (p.tarefas || []).map(x => { const s = estadoDe ? estadoDe(x) : null; return (x.code || x.title || x.id) + ' (' + (s ? s.st : 'estado desconhecido — é de outro projeto') + ')'; }).join(', ');
-    return (i + 1) + ') ' + p.texto + (t ? ' — tarefas ligadas: ' + t : ' — sem tarefa ligada') + (e.pronta ? ' — PRONTA PRA CONCLUIR: todas as tarefas ligadas terminaram' + (e.semEntrega ? ' (' + e.semEntrega + ' encerrada(s) sem entregar)' : '') : ''); };
+    return (i + 1) + ') ' + p.texto + (p.detalhe ? ' [tem detalhes guardados: ' + p.detalhe.length + ' caracteres — pra ler, ver pendencias com alvo = ' + (i + 1) + ']' : '') + (t ? ' — tarefas ligadas: ' + t : ' — sem tarefa ligada') + (e.pronta ? ' — PRONTA PRA CONCLUIR: todas as tarefas ligadas terminaram' + (e.semEntrega ? ' (' + e.semEntrega + ' encerrada(s) sem entregar)' : '') : ''); };
   return 'Pendências abertas da pessoa (' + A.length + '):\n' + (A.map(linha).join('\n') || '(nenhuma)') + (F.length ? '\nConcluídas: ' + F.length + (F.length <= 5 ? ' — ' + F.map(p => '“' + p.texto.slice(0, 60) + '”').join('; ') : '') : '');
 }
 
@@ -84,8 +94,8 @@ function pdTarefaRef(q) {
   const r = cmdRefTask(q, todas);
   return r ? { id: r.id, code: r.code || '', title: r.title || '', repo: r.repo || cmdRepo() } : null;
 }
-function pdAdiciona(texto, tarefas) {
-  const p = pdNova(texto, Date.now()); if (!p.texto) return null;
+function pdAdiciona(texto, tarefas, detalhe) {
+  const r = pdReparte(texto, detalhe), p = pdNova(r.texto, Date.now(), '', r.detalhe); if (!p.texto) return null;
   (tarefas || []).forEach(t => { if (t && !p.tarefas.some(x => x.id === t.id)) p.tarefas.push(t); });
   PD.itens = [p].concat(pdLista()); pdGrava(); return p;
 }
@@ -99,10 +109,10 @@ async function pdAgir(p) {
     const tx = String(p.texto || p.titulo || '').trim(); if (tx.length < 3) return 'NADA foi feito: diga o que anotar (texto).';
     const ts = [], faltou = [];
     (p.tarefas || []).forEach(q => { const r = pdTarefaRef(q); if (r) ts.push(r); else faltou.push(q); });
-    const igual = L.find(x => !x.feita && pdNorm(x.texto) === pdNorm(tx));
+    const igual = L.find(x => !x.feita && pdNorm(x.texto) === pdNorm(pdReparte(tx, '').texto));
     if (igual) { ts.forEach(t => { if (!igual.tarefas.some(x => x.id === t.id)) igual.tarefas.push(t); }); pdGrava(); cmdPaint(); return 'Essa pendência já estava anotada (“' + igual.texto + '”)' + (ts.length ? '; liguei ' + ts.map(t => t.code || t.title).join(', ') + ' a ela.' : '.'); }
-    const n = pdAdiciona(tx, ts); cmdPaint();
-    return 'Anotei a pendência: “' + n.texto + '”' + (ts.length ? ' — ligada a ' + ts.map(t => t.code || t.title).join(', ') : '') + '.' + (faltou.length ? ' NÃO achei estas tarefas pra ligar: ' + faltou.join(', ') + '.' : '') + ' Ela aparece no painel Minhas pendências.';
+    const n = pdAdiciona(tx, ts, p.detalhe); cmdPaint();
+    return 'Anotei a pendência: “' + n.texto + '”' + (n.detalhe ? ' (com os detalhes guardados junto: ' + n.detalhe.length + ' caracteres)' : '') + (ts.length ? ' — ligada a ' + ts.map(t => t.code || t.title).join(', ') : '') + '.' + (faltou.length ? ' NÃO achei estas tarefas pra ligar: ' + faltou.join(', ') + '.' : '') + ' Ela aparece no painel Minhas pendências.';
   }
   const a = pdAcha(L, p.alvo || p.texto, p.acao === 'reabrir_pendencia');
   if (a.nenhum) return 'NADA foi feito: não achei a pendência “' + (p.alvo || p.texto || '') + '”. ' + pdTexto(L, pdEstadoDe);
@@ -155,6 +165,7 @@ function pdItemHtml(p, n) {
     <div class="pdi-b">
       <div class="pdi-t">${!p.feita && n ? `<span class="pdn">${n}</span>` : ''}<span>${esc(p.texto)}</span></div>
       ${e.pronta && !p.feita ? `<div class="pdok">${e.total === 1 ? 'A tarefa ligada terminou' : 'As ' + e.total + ' tarefas ligadas terminaram'}${e.semEntrega ? ' (' + e.semEntrega + ' sem entregar)' : ''}. <button type="button" class="pdlink" data-pdconclui="${escA(p.id)}">concluir</button></div>` : ''}
+      ${p.detalhe ? `<details class="pddet"><summary>detalhes</summary><div class="pddet-t">${esc(p.detalhe)}</div></details>` : ''}
       ${p.feita ? '' : `<div class="pdts">${chips}${ligar}</div>`}
       ${!p.feita && e.total && !e.pronta ? `<div class="pdprog" title="${e.fim} de ${e.total} tarefas terminaram"><i style="width:${Math.round(e.fim / e.total * 100)}%"></i></div>` : ''}
     </div>
@@ -193,5 +204,5 @@ function pdChange(e) {
   }
   return false;
 }
-function pdSubmit() { const i = $id('pdNova'), v = i ? i.value.trim() : ''; if (!v) return; i.value = ''; pdAdiciona(v, []); cmdPaint(); setTimeout(() => { const n = $id('pdNova'); if (n) n.focus(); }, 0); }
+function pdSubmit() { const i = $id('pdNova'), v = i ? i.value.trim() : ''; if (!v) return; i.value = ''; pdAdiciona(v, [], ''); cmdPaint(); setTimeout(() => { const n = $id('pdNova'); if (n) n.focus(); }, 0); }
 if (typeof tickLoop === 'function') tickLoop('pdTick', async () => { await pdCarrega(); pdVigia(); }, 30000, 9000, { local: true });

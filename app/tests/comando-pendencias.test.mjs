@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../src/js/89-comando-pendencias.js', import.meta.url), 'utf8');
-const P = new Function(src.slice(src.indexOf('// @pendencias-puro-inicio'), src.indexOf('// @pendencias-puro-fim')) + '\nreturn { CMD_PEND, pdNova, pdSaneia, pdEstado, pdAcha, pdTexto, pdResumo };')();
+const P = new Function(src.slice(src.indexOf('// @pendencias-puro-inicio'), src.indexOf('// @pendencias-puro-fim')) + '\nreturn { CMD_PEND, pdNova, pdSaneia, pdEstado, pdAcha, pdTexto, pdResumo, pdReparte };')();
 const L = [
   { id: 'a', texto: 'Fechar o filtro de datas com o time de produto', feita: false, tarefas: [{ id: 't1', code: 'LW-212' }, { id: 't2', code: 'LW-215' }] },
   { id: 'b', texto: 'Responder o questionário de segurança do cliente', feita: false, tarefas: [] },
@@ -51,4 +51,16 @@ test('a lista do disco é saneada, e pendência nova nasce aberta e sem tarefa',
   const n = P.pdNova(' Ligar pro  cliente ', 1000, 'id1');
   assert.deepEqual(n, { id: 'id1', texto: 'Ligar pro cliente', criada: 1000, feita: false, feitaEm: 0, tarefas: [], avisada: false });
   assert.deepEqual([...P.CMD_PEND].sort(), ['anotar_pendencia', 'concluir_pendencia', 'ligar_pendencia', 'reabrir_pendencia']);
+});
+
+test('lembrete com material colado: a pendência fica curta e o material vai INTEIRO pro detalhe', () => {
+  const colado = 'chat preciso me lembrar de fazer isso então, depois me passa a criação da tabela que querem fazer [11h04] alinhei com o Rafael pra gente botar separado em um schema de auditoria. CREATE TABLE logs.app_log ( id bigint GENERATED ALWAYS AS IDENTITY, created_at timestamptz NOT NULL DEFAULT now() ) PARTITION BY RANGE (created_at);';
+  const r = P.pdReparte(colado, '');
+  assert.ok(r.texto.length <= 141 && r.texto.length > 30, r.texto); assert.match(r.detalhe, /CREATE TABLE logs\.app_log/); assert.match(r.detalhe, /PARTITION BY RANGE/);
+  assert.deepEqual(P.pdReparte('Ligar pro contador', ''), { texto: 'Ligar pro contador', detalhe: '' });
+  assert.deepEqual(P.pdReparte('Criar o schema de auditoria', 'CREATE TABLE x ();'), { texto: 'Criar o schema de auditoria', detalhe: 'CREATE TABLE x ();' });
+  const n = P.pdNova('Criar o schema', 1, 'i', 'CREATE TABLE x ();'); assert.equal(n.detalhe, 'CREATE TABLE x ();');
+  assert.equal(P.pdNova('sem detalhe', 1, 'i').detalhe, undefined);
+  assert.equal(P.pdSaneia([{ id: 'a', texto: 't', detalhe: '  SQL aqui  ' }])[0].detalhe, 'SQL aqui');
+  assert.match(P.pdTexto([{ id: 'a', texto: 'Criar o schema', feita: false, tarefas: [], detalhe: 'x'.repeat(50) }], () => null), /tem detalhes guardados: 50 caracteres — pra ler, ver pendencias com alvo = 1/);
 });

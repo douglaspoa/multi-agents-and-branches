@@ -396,6 +396,13 @@ try{
     document.getElementById('cmdPainelBtn').click(); await sleep(300); const recolhido=document.getElementById('cmdSide').hidden && document.querySelector('.cmdpg').classList.contains('solo') && /ver pendências/.test(document.getElementById('cmdPainelBtn').textContent);
     document.getElementById('cmdPainelBtn').click(); await sleep(300);
     await ok('pendências: o botão recolhe o painel (a conversa ocupa a tela) e traz de volta', recolhido && !!document.querySelector('#cmdSide .pdpn'));
+    /* lembrete com material colado (09/12, uso real): a pendência fica curta, o material vai inteiro e dá pra ler depois */
+    const sqlD='CREATE TABLE logs.app_log ( id bigint, created_at timestamptz ) PARTITION BY RANGE (created_at);';
+    const rd1=await cmdAgFerramenta({ tool:'agir', args:{ acao:'anotar_pendencia', texto:'Criar o schema de auditoria', detalhe:'alinhado com o Rafael: '+sqlD } });
+    await new Promise(r=>setTimeout(r,300)); const pD=pdLista().find(x=>/schema de auditoria/.test(x.texto)), noDisco=(await invoke('pendencias_ler')).find(x=>/schema de auditoria/.test(x.texto));
+    const rd2=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'pendencias', alvo:'schema de auditoria' } }), detEl=document.querySelector('#cmdSide .pddet .pddet-t');
+    await ok('pendências: material colado vai inteiro pro detalhe, fica no disco, aparece no painel e o agente consegue ler depois', /com os detalhes guardados junto/.test(rd1) && !!pD && pD.detalhe.includes(sqlD) && !!noDisco && String(noDisco.detalhe||'').includes(sqlD) && /DETALHES GUARDADOS:[\s\S]*PARTITION BY RANGE/.test(rd2) && !!detEl && detEl.textContent.includes(sqlD), rd1.slice(0,90)+' | '+rd2.slice(0,90)+' | painel='+!!detEl);
+    await cmdAgFerramenta({ tool:'agir', args:{ acao:'concluir_pendencia', alvo:'schema de auditoria' } }); await new Promise(r=>setTimeout(r,200));
     PD.itens=[]; await pdGrava(); CMD.sideHtml=null; cmdPaint(true); }
   /* ═══ REDESENHO DO COMANDO + PENDÊNCIAS (09/12) — PROPOSTA pra aprovação: prints do desenho no app, com dados fictícios */
   { openTab('comando'); await until(()=>document.getElementById('cmdQ'), 15000); lsSet('cmdpainel','aberto');

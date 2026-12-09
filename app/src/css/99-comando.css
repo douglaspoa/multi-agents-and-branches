@@ -397,3 +397,7 @@ button.cmdrad-r:hover{background:var(--surface-2)}
 .pdprog i{display:block;height:100%;background:var(--ok)}
 .pdvazio{margin:0;color:var(--muted);font-size:var(--fs-sm);line-height:1.55}
 .pdfeitas{align-self:flex-start;border:0;background:none;color:var(--muted);font:inherit;font-size:var(--fs-sm);cursor:pointer;padding:2px 0}
+
+/* pendência com detalhes guardados (o material que veio junto: conversa colada, SQL, código) */
+.pddet summary{cursor:pointer;color:var(--muted);font-size:var(--fs-xs);width:fit-content}
+.pddet-t{margin-top:6px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--bg);font-size:var(--fs-xs);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow-y:auto}
