@@ -540,7 +540,13 @@ pub(crate) fn new_task(
         let db = state.db.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let Some(path) = db {
             let mut born = false;
-            for _ in 0..12 {
+            // 6 s bastam num repositório pequeno; num grande, criar a pasta de trabalho passa disso e o app dizia "não foi
+            // criada" de uma tarefa que nascia logo depois (09/12, uso real). Enquanto o CLI não escreveu ERRO nenhum, espera até 90 s.
+            let t0 = std::time::Instant::now();
+            let err_log = log_dir.join(format!("new-{id}.err.log"));
+            loop {
+                let s = t0.elapsed().as_secs();
+                if s >= 90 || (s >= 6 && std::fs::read_to_string(&err_log).map(|e| !e.trim().is_empty()).unwrap_or(false)) { break; }
                 std::thread::sleep(std::time::Duration::from_millis(500));
                 if let Ok(conn) = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_WRITE) {
                     let _ = conn.busy_timeout(std::time::Duration::from_millis(2000));
