@@ -232,3 +232,22 @@ test('fila: a ordem é do PR de número maior pro menor — o que chega depois e
   f.pend['o/r#1360'].ok({ slug: 'o/r', number: 1360, estado: 'pronto', achados: [] }); await tique(); await tique();
   assert.equal(inicio()[4], 1401, 'vaga livre: entra o próximo da ordem');
 });
+
+test('PR meu: não entra na fila automática, não vira alerta, e o Vigia não comenta nem aprova sozinho nele', async () => {
+  const meu = { slug: 'o/r', number: 7, estado: 'meu', meu: true, autor: 'dev-fulano' };
+  assert.deepEqual(V.vgSelo(meu), { tx: 'seu PR — não reviso sozinho', tom: 'mute' });
+  assert.deepEqual(V.vgFila([meu, { slug: 'o/r', number: 6, estado: 'fila', meu: true }, { slug: 'o/r', number: 5, estado: 'fila' }]).map(p => p.number), [5]);
+  const revisado = { slug: 'o/r', number: 8, estado: 'pronto', meu: true, revisadoSha: 'abc', achados: [{ gravidade: 'critica', titulo: 'x' }] };
+  assert.equal(V.vgAlerta(revisado), false, 'revisão que eu pedi no meu PR não acende alerta');
+  assert.equal(V.vgAlerta({ ...revisado, meu: false }), true);
+  const f = fila([{ slug: 'o/r', number: 8, estado: 'meu', meu: true }], { repos: [{ slug: 'o/r', auto: 'aprovar' }] });
+  f.vgEnfileira(['o/r#8'], true); await tique();
+  f.pend['o/r#8'].ok({ ...revisado, achados: [] }); await tique(); await tique();
+  assert.ok(!f.log.some(l => l.startsWith('publica')), 'nada é publicado no meu próprio PR: ' + f.log.join(' | '));
+});
+
+test('PR aberto há mais de 10 dias: fica de fora da fila automática, com o motivo escrito', () => {
+  const velho = { slug: 'o/r', number: 3, estado: 'antigo' };
+  assert.deepEqual(V.vgSelo(velho), { tx: 'aberto há mais de 10 dias — não reviso sozinho', tom: 'mute' });
+  assert.deepEqual(V.vgFila([velho, { slug: 'o/r', number: 9, estado: 'fila' }]).map(p => p.number), [9]);
+});
