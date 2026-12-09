@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../src/js/88-vigia.js', import.meta.url), 'utf8');
-const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_TETO_DIA, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena };')();
+const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_TETO_DIA, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx };')();
 const A = [
   { gravidade: 'critica', tipo: 'seguranca', titulo: 'SQL montado com texto do usuário', arquivo: 'src/pedidos.ts', linha: 42, explicacao: 'O filtro entra direto na consulta.', confirmado: true, prova: 'node .vigia-prova/sql.js → devolveu pedidos de outro cliente', correcao: 'Use parâmetros ($1).' },
   { gravidade: 'media', tipo: 'qualidade', titulo: 'Erro engolido no catch', arquivo: 'src/frete.ts', linha: 10, explicacao: 'O catch vazio esconde a falha.', confirmado: false, prova: '', correcao: 'Propague o erro.' },
@@ -90,14 +90,14 @@ test('relatório: resumo, tabela dos PRs, achados do mais grave pro menos, só o
 });
 
 // A fila de verdade (o trecho da tela), com um motor falso que só termina quando o teste manda.
-function fila(prs) {
+function fila(prs, cfg) {
   const pend = {}, log = [];
-  const stubs = `const VG={ prs:PRS, rodando:{}, espera:[], sel:{}, aberto:{} }; const VG_VAGAS=4; let pico=0;
+  const stubs = `const VG={ prs:PRS, rodando:{}, espera:[], sel:{}, aberto:{}, cfg:{ repos:CFG } }; const VG_VAGAS=4; let pico=0;
     const vgChave=p=>p.slug+'#'+p.number, vgPr=k=>VG.prs.find(x=>vgChave(x)===k)||null, vgNRodando=()=>Object.keys(VG.rodando).length, vgSelecionados=()=>VG.prs.filter(p=>VG.sel[vgChave(p)]);
     const vgErro=e=>String((e&&e.message)||e||''), vgContaUma=()=>{ LOG.push('conta'); }, vgPaint=()=>{ pico=Math.max(pico, vgNRodando()); }, toast=(t)=>LOG.push('toast:'+t), showErr=()=>{}, pushNotif=()=>{}, nPl=(n,a,b)=>n+' '+(n===1?a:b);
-    const invoke=(cmd,a)=>{ if(cmd==='vigia_parar'){ LOG.push('parar:'+a.chave); return Promise.resolve(true); } LOG.push('revisa:'+a.slug+'#'+a.number+'@'+a.vaga); return new Promise((ok,no)=>{ PEND[a.slug+'#'+a.number]={ ok, no, vaga:a.vaga }; }); };`;
+    const invoke=(cmd,a)=>{ if(cmd==='vigia_parar'){ LOG.push('parar:'+a.chave); return Promise.resolve(true); } if(cmd==='vigia_publicar'){ LOG.push('publica:'+a.slug+'#'+a.number+'@'+a.sha); return Promise.resolve(Object.assign({}, VG.prs.find(x=>x.number===a.number), { autoFez:'aprovou', autoSha:a.sha })); } LOG.push('revisa:'+a.slug+'#'+a.number+'@'+a.vaga); return new Promise((ok,no)=>{ PEND[a.slug+'#'+a.number]={ ok, no, vaga:a.vaga }; }); };`;
   const puro = src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')), tela = src.slice(src.indexOf('// @vigia-fila-inicio'), src.indexOf('// @vigia-fila-fim'));
-  const F = new Function('PRS', 'PEND', 'LOG', 'setTimeout', puro.replace('const VG_VAGAS = 4;', '') + stubs + tela + '\nreturn { VG, vgEnfileira, vgRevisarMarcados, vgRevisarAgora, vgParar, pico:()=>pico };')(prs, pend, log, (f) => { f(); });
+  const F = new Function('PRS', 'CFG', 'PEND', 'LOG', 'setTimeout', puro.replace('const VG_VAGAS = 4;', '') + stubs + tela + '\nreturn { VG, vgEnfileira, vgRevisarMarcados, vgRevisarAgora, vgParar, pico:()=>pico };')(prs, cfg || [], pend, log, (f) => { f(); });
   return { ...F, pend, log };
 }
 const tique = () => new Promise(r => setImmediate(r));
@@ -133,4 +133,26 @@ test('fila: o mesmo PR não entra duas vezes; parar esvazia a espera; PR mergead
 test('ordem da lista: pelo número do PR, do maior pro menor', () => {
   assert.deepEqual(V.vgOrdena(LISTA).map(p => p.number), [312, 31, 14, 12]);
   assert.deepEqual(V.vgOrdena([{ slug: 'b/x', number: 7 }, { slug: 'a/x', number: 7 }, { slug: 'a/x', number: 70 }]).map(p => p.slug + '#' + p.number), ['a/x#70', 'a/x#7', 'b/x#7']);
+});
+
+test('automático: o que aparece no cartão', () => {
+  assert.equal(V.vgAutoTx({ autoFez: 'aprovou', autoSha: 'a', revisadoSha: 'a' }), 'aprovado pelo Vigia');
+  assert.equal(V.vgAutoTx({ autoFez: 'comentou', autoSha: 'a', revisadoSha: 'a' }), 'comentado pelo Vigia');
+  assert.equal(V.vgAutoTx({ autoFez: 'aprovou', autoSha: 'a', revisadoSha: 'b' }), '', 'aprovação de um commit antigo não aparece como se valesse pro novo');
+  assert.equal(V.vgAutoTx({ autoFez: 'nada', autoMotivo: 'o GitHub não deixa aprovar o próprio PR' }), 'não aprovado: é um PR seu');
+  assert.equal(V.vgAutoTx({ autoFez: 'nada', autoMotivo: 'nada encontrado — sem comentário' }), ''); assert.equal(V.vgAutoTx({}), '');
+});
+
+test('automático: só publica onde a pessoa ligou, só de revisão limpa do commit atual, e o resultado vai pro cartão', async () => {
+  const prs = SEIS(), f = fila(prs, [{ slug: 'o/r', auto: 'aprovar' }]);
+  f.vgEnfileira(['o/r#1', 'o/r#2', 'o/r#3'], false); await tique();
+  f.pend['o/r#1'].ok({ slug: 'o/r', number: 1, estado: 'pronto', achados: [], revisadoSha: 'aaa1' });
+  f.pend['o/r#2'].ok({ slug: 'o/r', number: 2, estado: 'erro', erro: 'sem json', revisadoSha: 'aaa2' });
+  f.pend['o/r#3'].ok({ slug: 'o/r', number: 3, estado: 'fila', desatualizado: true, achados: [], revisadoSha: 'aaa3' });
+  await tique(); await tique();
+  assert.deepEqual(f.log.filter(l => l.startsWith('publica:')), ['publica:o/r#1@aaa1'], 'erro e commit velho não publicam');
+  assert.equal(f.VG.prs[0].autoFez, 'aprovou');
+  const g = fila(SEIS(), [{ slug: 'o/r', auto: '' }]);
+  g.vgEnfileira(['o/r#1'], false); await tique(); g.pend['o/r#1'].ok({ slug: 'o/r', number: 1, estado: 'pronto', achados: [], revisadoSha: 'aaa1' }); await tique(); await tique();
+  assert.equal(g.log.filter(l => l.startsWith('publica:')).length, 0, 'desligado: nada vai pro GitHub');
 });

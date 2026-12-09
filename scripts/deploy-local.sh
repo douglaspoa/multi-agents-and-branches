@@ -80,14 +80,19 @@ comando_respondendo() {
     pai=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
     [ -n "$pai" ] && [ "$pai" != "1" ] && ps -o comm= -p "$pai" 2>/dev/null | grep -qiE "starfork|constellation|cardume" && return 0
   done
+  # revisão do Vigia de PRs em andamento: o `claude -p "Pull request #…"` filho do app aberto (fechar no meio perde a revisão)
+  for p in $(pgrep -f "claude.* -p Pull request #[0-9]+ de " 2>/dev/null); do
+    pai=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+    [ -n "$pai" ] && [ "$pai" != "1" ] && ps -o comm= -p "$pai" 2>/dev/null | grep -qiE "starfork|constellation|cardume" && return 0
+  done
   return 1
 }
 espera=0
 while comando_respondendo && [ "$espera" -lt 480 ]; do
-  [ "$espera" -eq 0 ] && echo "→ o Comando está respondendo agora — esperando ele terminar antes de fechar o app…"
+  [ "$espera" -eq 0 ] && echo "→ o Comando (ou uma revisão do Vigia) está trabalhando agora — esperando terminar antes de fechar o app…"
   sleep 3; espera=$((espera+3))
 done
-[ "$espera" -ge 480 ] && echo "→ o Comando seguiu ocupado por 8 min — fechando mesmo assim"
+[ "$espera" -ge 480 ] && echo "→ seguiu ocupado por 8 min — fechando mesmo assim""
 # mata o app pelos dois nomes (o instalado pode ainda ser o Constellation.app de antes do rename)
 pkill -x Starfork 2>/dev/null || true
 pkill -x Constellation 2>/dev/null || true
