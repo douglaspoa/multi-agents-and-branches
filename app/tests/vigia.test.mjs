@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../src/js/88-vigia.js', import.meta.url), 'utf8');
-const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx, vgProblema, vgAlerta, vgAlertas, vgAlertaTx, vgMudancasMd, vgFiltra, vgBusca, vgFeitosFiltra, vgFeitoTx, vgGrupos, vgProjNumeros };')();
+const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgGithub, vgVeredito, vgLista, vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx, vgProblema, vgAlerta, vgAlertas, vgAlertaTx, vgMudancasMd, vgFiltra, vgBusca, vgFeitosFiltra, vgFeitoTx, vgGrupos, vgProjNumeros };')();
 const A = [
   { gravidade: 'critica', tipo: 'seguranca', titulo: 'SQL montado com texto do usuário', arquivo: 'src/pedidos.ts', linha: 42, explicacao: 'O filtro entra direto na consulta.', confirmado: true, prova: 'node .vigia-prova/sql.js → devolveu pedidos de outro cliente', correcao: 'Use parâmetros ($1).' },
   { gravidade: 'media', tipo: 'qualidade', titulo: 'Erro engolido no catch', arquivo: 'src/frete.ts', linha: 10, explicacao: 'O catch vazio esconde a falha.', confirmado: false, prova: '', correcao: 'Propague o erro.' },
@@ -250,4 +250,36 @@ test('PR aberto há mais de 10 dias: fica de fora da fila automática, com o mot
   const velho = { slug: 'o/r', number: 3, estado: 'antigo' };
   assert.deepEqual(V.vgSelo(velho), { tx: 'aberto há mais de 10 dias — não reviso sozinho', tom: 'mute' });
   assert.deepEqual(V.vgFila([velho, { slug: 'o/r', number: 9, estado: 'fila' }]).map(p => p.number), [9]);
+});
+
+test('o que foi publicado no GitHub fica dito em palavras — inclusive quando NÃO foi publicado', () => {
+  const rev = { slug: 'o/r', number: 7, estado: 'pronto', revisadoSha: 'aaa1111', achados: A };
+  const g = (extra, auto) => V.vgGithub(Object.assign({}, rev, extra), auto);
+  assert.equal(g({ autoFez: 'comentou', autoSha: 'aaa1111', autoUrl: 'https://example.com/r/1' }, 'comentar').curto, 'comentado no GitHub');
+  assert.equal(g({ autoFez: 'comentou', autoSha: 'aaa1111', autoUrl: 'https://example.com/r/1' }, 'comentar').url, 'https://example.com/r/1');
+  assert.equal(g({ autoFez: 'aprovou', autoSha: 'aaa1111' }, 'aprovar').curto, 'aprovado no GitHub');
+  assert.equal(g({ comentadoEm: 5 }, '').curto, 'comentado no GitHub', 'comentário mandado à mão também conta');
+  // ligou o automático, a revisão existe e nada foi publicado: é o caso que ficava invisível
+  const nao = g({}, 'comentar');
+  assert.equal(nao.curto, 'não publicado'); assert.equal(nao.tom, 'warn'); assert.equal(nao.acao, 'publicar'); assert.match(nao.tx, /NÃO foi publicada/);
+  // publicação de um commit antigo não vale pro commit de agora
+  assert.equal(g({ autoFez: 'comentou', autoSha: 'velho99' }, 'comentar').curto, 'não publicado');
+  const erro = g({ autoErro: 'o GitHub recusou: 403', autoErroSha: 'aaa1111' }, 'aprovar');
+  assert.equal(erro.tom, 'bad'); assert.match(erro.tx, /403/); assert.equal(erro.acao, 'publicar');
+  assert.equal(g({ autoErro: 'falha antiga', autoErroSha: 'velho99' }, 'aprovar').tom, 'warn', 'erro de outro commit não aparece como erro de agora');
+  assert.match(g({ autoFez: 'nada', autoSha: 'aaa1111', autoMotivo: 'nada encontrado — sem comentário' }, 'comentar').tx, /nada encontrado/);
+  assert.match(g({}, '').tx, /só me avisar/); assert.equal(g({}, '').acao, '');
+  assert.equal(g({ meu: true }, 'aprovar').acao, '', 'PR seu não oferece publicar');
+  assert.equal(g({ desatualizado: true }, 'aprovar').acao, '');
+  assert.match(V.vgGithub({ slug: 'o/r', number: 8, estado: 'fila' }, 'aprovar').tx, /ainda não tem revisão/);
+});
+test('veredito da leitura e a lista com os alertas primeiro', () => {
+  assert.deepEqual(V.vgVeredito(PR), { tom: 'bad', titulo: 'Tem problema grave' });
+  assert.equal(V.vgVeredito({ estado: 'pronto', achados: [A[1]] }).tom, 'warn');
+  assert.deepEqual(V.vgVeredito({ estado: 'pronto', achados: [] }), { tom: 'ok', titulo: 'Está bom' });
+  assert.equal(V.vgVeredito({ estado: 'pronto', achados: [A[2]] }).titulo, 'Está bom — só detalhes pequenos');
+  assert.equal(V.vgVeredito({ estado: 'fila' }).titulo, 'Na fila pra revisão');
+  const ok = { slug: 'o/r', number: 50, estado: 'pronto', revisadoSha: 's', achados: [] }, fila = { slug: 'o/r', number: 40, estado: 'fila' };
+  const L = V.vgLista([ok, fila, Object.assign({}, PR)]);
+  assert.deepEqual(L.alertas.map(p => p.number), [31]); assert.deepEqual(L.resto.map(p => p.number), [50, 40]);
 });

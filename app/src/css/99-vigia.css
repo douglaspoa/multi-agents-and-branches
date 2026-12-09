@@ -153,3 +153,71 @@
 .vggrp-h button:hover{color:var(--accent)}
 .vggrp-h small{font-weight:400;color:var(--muted);font-size:var(--fs-xs)}
 @media (max-width:860px){.vgcols{grid-template-columns:minmax(0,1fr);gap:20px}.vgside{position:static}}
+
+/* leitura (10/12): à esquerda os projetos e, embaixo, os PRs; à direita a explicação do PR escolhido, pra LER */
+.vgcols{grid-template-columns:clamp(270px,32%,400px) minmax(0,1fr);gap:26px}
+.vgside{gap:20px;max-height:calc(100vh - 150px);overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-gutter:stable}
+.vgside .vgsec{gap:8px}
+.vgmais{font-size:var(--fs-sm)}
+.vgmais summary{cursor:pointer;color:var(--text-2);padding:4px 0}
+.vgmais[open]{display:flex;flex-direction:column;gap:8px}
+.vglst .vgbar .vgbar-q{flex:1 1 100%}
+.vglst .vgbar .vgbar-f{flex:1 1 140px;max-width:none}
+.vglg{display:flex;flex-direction:column;gap:6px;min-width:0}
+.vglg-h{margin:6px 0 0;display:flex;gap:8px;align-items:center;font-size:var(--fs-xs);font-weight:600;color:var(--text-2)}
+.vglg-h small{font-weight:600;color:var(--st-err)}
+.vglg-h .btn{margin-left:auto;font-weight:400}
+.vgside .vgpr{border-radius:var(--r-sm)}
+.vgside .vgpr.on{border-color:var(--accent-line);background:var(--accent-soft)}
+.vgside .vgpr-c{margin-left:10px}
+.vgside .vgpr-l .vgpr-h{padding:9px 10px 9px 8px;gap:8px;flex-direction:column;align-items:stretch}
+.vgside .vgpr-t b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+.vgside .vgnum{color:var(--muted)}
+.vgpr-s{display:flex;gap:8px;align-items:center;justify-content:space-between;min-width:0}
+.vgside .vgselo{max-width:none;min-width:0;flex:0 1 auto}
+.vggh{flex:none;font-size:var(--fs-xs);color:var(--muted);white-space:nowrap}
+.vggh.t-ok{color:var(--ok)}.vggh.t-warn{color:var(--warn)}.vggh.t-bad{color:var(--st-err)}
+.vgdoc{border:1px solid var(--border);border-radius:var(--r);background:var(--surface);padding:34px clamp(20px,4vw,48px) 40px;min-width:0;display:flex;flex-direction:column;gap:22px;font-size:15px;line-height:1.65}
+.vgdoc>*{max-width:76ch;width:100%;min-width:0}
+.vgdoc-0{color:var(--text-2)}
+.vgdoc-0 p{margin:0}
+.vgdoc-e{margin:0;display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;color:var(--text-2);font-size:var(--fs-sm)}
+.vgdoc-e strong{color:var(--text)}
+.vgdoc-e .btn{margin-left:auto}
+.vgdoc h1{margin:-10px 0 0;font-size:26px;line-height:1.22;letter-spacing:-.015em;text-wrap:balance;overflow-wrap:anywhere}
+.vgver{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:var(--r-sm);border:1px solid var(--border);border-left-width:4px}
+.vgver b{font-size:17px;line-height:1.3}
+.vgver span{color:var(--text-2);font-size:var(--fs-sm)}
+.vgver.t-ok{border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 8%,transparent)}
+.vgver.t-bad{border-color:color-mix(in srgb,var(--st-err) 50%,transparent);background:color-mix(in srgb,var(--st-err) 8%,transparent)}
+.vgver.t-warn{border-color:color-mix(in srgb,var(--warn) 50%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.vgver.t-run{border-color:var(--accent-line);background:var(--accent-soft)}
+.vggit{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--bg)}
+.vggit>div{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.vggit p{margin:0;overflow-wrap:anywhere}
+.vggit p small{color:var(--muted)}
+.vggit.t-ok{border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.vggit.t-warn{border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+.vggit.t-bad{border-color:color-mix(in srgb,var(--st-err) 55%,transparent)}
+.vgdoc-s{display:flex;flex-direction:column;gap:10px}
+.vgdoc-s h2{margin:6px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--text-3);font-weight:600;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.vgdoc-s h2 small{text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted)}
+.vgdoc-t{overflow-wrap:anywhere}
+.vgdoc-t p{margin:0 0 10px}.vgdoc-t p:last-child{margin-bottom:0}
+.vgdoc-t pre{padding:8px 10px;border-radius:var(--r-xs);background:var(--bg);border:1px solid var(--border);overflow-x:auto;font-size:var(--fs-xs);white-space:pre-wrap}
+.vgdoc-autor{color:var(--text-2)}
+.vgdoc-l{color:var(--text-2);font-size:var(--fs-sm);margin-top:14px!important}
+.vgok{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.vgok li{position:relative;padding-left:24px}
+.vgok li::before{content:"✓";position:absolute;left:2px;color:var(--ok);font-weight:700}
+.vgdoc .vgach,.vgdoc .vgmud{padding:14px 16px;gap:9px}
+.vgdoc .vgach-h b{font-size:15px}
+.vgdoc-f{padding-top:18px;border-top:1px solid var(--border);align-items:center}
+.vgdoc-m{margin-left:auto;color:var(--muted);font-size:var(--fs-xs)}
+/* projetos compactos: uma linha cada; os ajustes só aparecem no projeto escolhido */
+.vgprojs{gap:6px!important}
+.vgside .vgrepo-n{padding:8px 12px}
+.vgside .vgrepo:not(.on) .vgcfg:not([open]){display:none}
+.vgrepo-m.on{color:var(--accent)}
+@media (max-width:1100px){.vgcols{gap:18px}.vgdoc{padding:24px 20px 28px;font-size:14.5px}.vgdoc h1{font-size:22px}}
+@media (max-width:860px){.vgside{max-height:none;overflow:visible;padding-right:0}}
