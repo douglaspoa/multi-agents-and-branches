@@ -248,9 +248,17 @@ function vgLista(prs) {
   const A = vgAlertas(prs), ks = new Set(A.map(p => p.slug + '#' + p.number));
   return { alertas: A, resto: (prs || []).filter(p => !ks.has(p.slug + '#' + p.number)) };
 }
+/** A frase de relance de um achado: a que a IA escreveu pra isso ou, nas revisões antigas, a primeira frase da explicação (sem crases de código). Puro. */
+function vgFrase(a) {
+  const limpa = t => String(t || '').replace(/`/g, '').replace(/\s+/g, ' ').trim();
+  if (a && a.emUmaFrase) return { frase: limpa(a.emUmaFrase) };
+  const tx = limpa(a && a.explicacao); if (!tx) return { frase: '' };
+  const m = tx.match(/^(.{30,}?[.!?])\s+(?=[A-ZÀ-Ý])/), um = m ? m[1] : tx;
+  return { frase: um.length > 220 ? um.slice(0, 217).replace(/\s+\S*$/, '') + '…' : um };
+}
 // @vigia-puro-fim
 
-const VG = { cfg: null, prs: [], erros: [], quando: 0, varrendo: false, rodando: {}, espera: [], sel: {}, busca: '', filtro: 'todos', rel: null, aberto: {}, marcados: {}, rascunho: {}, sug: [], carregado: false, msg: '', proj: '', ver: '', noPainel: '', feitos: null, feitosF: 'todos', feitosQ: '' };
+const VG = { cfg: null, prs: [], erros: [], quando: 0, varrendo: false, rodando: {}, espera: [], sel: {}, busca: '', filtro: 'todos', rel: null, aberto: {}, marcados: {}, rascunho: {}, sug: [], carregado: false, msg: '', proj: '', ver: '', noPainel: '', achAberto: {}, feitos: null, feitosF: 'todos', feitosQ: '' };
 const VG_IC = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M8 1.8 2.6 3.9v3.6c0 3.2 2.2 5.6 5.4 6.7 3.2-1.1 5.4-3.5 5.4-6.7V3.9z"/><path d="m5.8 8 1.6 1.6 2.9-3.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function vgAtiva() { const t = (typeof tabById === 'function') ? tabById(activeTab) : null; return !!(t && t.kind === 'vigia'); }
@@ -467,16 +475,20 @@ function vgRepoHtml(r, i) {
   </div>`;
 }
 function vgAchadoHtml(a, i, k) {
-  const marc = VG.marcados[k], on = !marc || marc.includes(i);
+  const marc = VG.marcados[k], on = !marc || marc.includes(i), id = k + ':' + i, f = vgFrase(a), onde = a.arquivo ? a.arquivo + (a.linha ? ':' + a.linha : '') : '';
+  /* fechado: só o que dá pra ler de relance (peso, título, uma frase). O caminho no código, a prova e a correção abrem com um clique. */
   return `<li class="vgach g-${esc(a.gravidade)}">
-    <div class="vgach-h"><input type="checkbox" data-vgmarca="${escA(k)}" data-i="${i}"${on ? ' checked' : ''} aria-label="incluir este achado no comentário e na tarefa">
-      <span class="vgg">${esc(VG_GRAV[a.gravidade] || a.gravidade)}</span><span class="vgt">${esc(VG_TIPO[a.tipo] || a.tipo)}</span>
-      <b>${esc(a.titulo)}</b>
-      <span class="vgprova ${a.confirmado ? 'ok' : ''}" title="${a.confirmado ? 'O Vigia rodou uma prova e reproduziu o problema' : 'Suspeita lida no código — não foi executada'}">${a.confirmado ? 'provado' : 'suspeita'}</span></div>
-    ${a.arquivo ? `<div class="vgarq mono">${esc(a.arquivo)}${a.linha ? ':' + a.linha : ''}${a.confianca ? ' · confiança ' + esc(VG_GRAV[a.confianca] ? VG_GRAV[a.confianca].toLowerCase() : a.confianca) : ''}${a.soPrimeira ? ' · a contraprova não confirmou nem descartou este' : ''}</div>` : ''}
-    ${a.explicacao ? `<div class="vgtx">${mdToHtml(a.explicacao)}</div>` : ''}
-    ${a.prova ? `<details class="vgdet"><summary>${a.confirmado ? 'A prova que rodou' : 'O que ele observou'}</summary><pre>${esc(a.prova)}</pre></details>` : ''}
-    ${a.correcao ? `<div class="vgfix"><span class="cmdhint">Como corrigir</span>${mdToHtml(a.correcao)}</div>` : ''}
+    <details data-vgach="${escA(id)}"${VG.achAberto[id] ? ' open' : ''}>
+      <summary><input type="checkbox" data-vgmarca="${escA(k)}" data-i="${i}"${on ? ' checked' : ''} aria-label="incluir este achado no comentário e na tarefa" title="incluir no comentário e na tarefa">
+        <span class="vgach-c"><span class="vgach-m"><span class="vgg">${esc(VG_GRAV[a.gravidade] || a.gravidade)}</span> · ${esc(VG_TIPO[a.tipo] || a.tipo)} · <span class="vgprova ${a.confirmado ? 'ok' : ''}" title="${a.confirmado ? 'O Vigia rodou uma prova e reproduziu o problema' : 'Suspeita lida no código — não foi executada'}">${a.confirmado ? 'provado' : 'suspeita'}</span></span>
+        <b>${esc(a.titulo)}</b>${f.frase ? `<span class="vgach-f">${esc(f.frase)}</span>` : ''}</span></summary>
+      <div class="vgach-b">
+        ${onde ? `<div class="vgarq mono">${esc(onde)}${a.confianca ? ' · confiança ' + esc(VG_GRAV[a.confianca] ? VG_GRAV[a.confianca].toLowerCase() : a.confianca) : ''}${a.soPrimeira ? ' · a contraprova não confirmou nem descartou este' : ''}</div>` : ''}
+        ${a.explicacao ? `<div class="vgtx"><span class="cmdhint">O caminho no código</span>${mdToHtml(a.explicacao)}</div>` : ''}
+        ${a.prova ? `<div class="vgtx"><span class="cmdhint">${a.confirmado ? 'A prova que rodou' : 'O que ele observou'}</span><pre>${esc(a.prova)}</pre></div>` : ''}
+        ${a.correcao ? `<div class="vgfix"><span class="cmdhint">Como corrigir</span>${mdToHtml(a.correcao)}</div>` : ''}
+      </div>
+    </details>
   </li>`;
 }
 /** "O que ele fez sozinho": os PRs que o Vigia aprovou ou comentou no automático — inclusive os que já foram mergeados. */
@@ -544,7 +556,7 @@ function vgDocHtml(p) {
     ${bom ? `<section class="vgdoc-s"><h2>Por que está bom</h2><div class="vgdoc-t">${p.veredito ? mdToHtml(p.veredito) : '<p>Ele não achou brecha de segurança, código mal escrito nem função usada do jeito errado no que este PR mudou.</p>'}${conf.length ? `<p class="vgdoc-l">O que ele conferiu:</p><ul class="vgok">${conf.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div></section>` : ''}
     ${pronto && !bom ? `<section class="vgdoc-s"><h2>O que precisa de atenção</h2>${p.veredito ? `<div class="vgdoc-t">${mdToHtml(p.veredito)}</div>` : ''}</section>` : ''}
     ${M.length ? `<section class="vgdoc-s"><h2>Mudanças de regra <small>${M.length} · como era, como ficou, o que o autor disse e se faz sentido</small></h2><ul class="vgachs">${M.map(vgMudancaHtml).join('')}</ul></section>` : ''}
-    ${c.total ? `<section class="vgdoc-s"><h2>${bom ? 'Detalhes que ele anotou' : 'Brechas e código'} <small>${c.total === 1 ? '1 achado' : c.total + ' achados'}${c.provados ? ' · ' + c.provados + ' com prova' : ''}</small></h2><ul class="vgachs">${p.achados.map((a, i) => vgAchadoHtml(a, i, k)).join('')}</ul></section>` : ''}
+    ${c.total ? `<section class="vgdoc-s"><h2>${bom ? 'Detalhes que ele anotou' : 'Brechas e código'} <small>${c.total === 1 ? '1 achado' : c.total + ' achados'}${c.provados ? ' · ' + c.provados + ' com prova' : ''}</small>${c.total > 1 ? `<button type="button" class="btn sm quiet" data-vgachtodos="${escA(k)}">${p.achados.every((_, i) => VG.achAberto[k + ':' + i]) ? 'fechar todos' : 'abrir todos'}</button>` : ''}</h2><ul class="vgachs">${p.achados.map((a, i) => vgAchadoHtml(a, i, k)).join('')}</ul></section>` : ''}
     ${pronto && p.contraprova !== undefined ? `<details class="vgdet vgcob"${bom ? '' : ' open'}><summary>Como foi conferido: ${cb && cb.alterados ? 'leu ' + (cb.lidos || 0) + ' de ' + cb.alterados + ' arquivos' : 'cobertura não informada'} · ${p.contraprova === 'feita' ? 'contraprova feita' + (desc.length ? ', ' + desc.length + (desc.length === 1 ? ' suspeita descartada' : ' suspeitas descartadas') : '') : '<b>sem contraprova</b>'}</summary>
         ${p.contraprova === 'feita' ? '' : '<p class="vgnota bad">A segunda passada (contraprova) não fechou — o que está aqui é só da primeira. Vale revisar de novo.</p>'}
         ${cb && (cb.naoVistos || []).length ? `<p class="vgnota bad">Não viu: ${cb.naoVistos.map(esc).join('; ')}</p>` : ''}
@@ -623,7 +635,7 @@ function vgPaint() {
 function vgEscolhidos(k) { const p = VG.prs.find(x => vgChave(x) === k), m = VG.marcados[k]; return m || (p ? (p.achados || []).map((_, i) => i) : []); }
 
 async function vgClick(e) {
-  const b = e.target.closest('[data-vgabre],[data-vgpublica],[data-vgrevisa],[data-vgpara1],[data-vgrel1],[data-vgcomenta],[data-vgenvia],[data-vgcancela],[data-vgtarefa],[data-vgcopia],[data-vglink],[data-vgtira],[data-vgsug],[data-vgproj],[data-vgver],[data-vglido],[data-vgnaolido],#vgLidoTodos,#vgFeitos,#vgFeitosVolta,#vgAgora,#vgPara,#vgRevMarc,#vgRelGera,#vgRelVolta,#vgRelCopia,#vgRelSalva,#vgRelPasta');
+  const b = e.target.closest('[data-vgabre],[data-vgachtodos],[data-vgpublica],[data-vgrevisa],[data-vgpara1],[data-vgrel1],[data-vgcomenta],[data-vgenvia],[data-vgcancela],[data-vgtarefa],[data-vgcopia],[data-vglink],[data-vgtira],[data-vgsug],[data-vgproj],[data-vgver],[data-vglido],[data-vgnaolido],#vgLidoTodos,#vgFeitos,#vgFeitosVolta,#vgAgora,#vgPara,#vgRevMarc,#vgRelGera,#vgRelVolta,#vgRelCopia,#vgRelSalva,#vgRelPasta');
   if (!b) return;
   const d = b.dataset;
   if (d.vgproj !== undefined) { VG.proj = VG.proj === d.vgproj ? '' : d.vgproj; VG.ver = ''; return vgPaint(); }
@@ -641,6 +653,7 @@ async function vgClick(e) {
   if (b.id === 'vgPara') return vgParar();
   if (d.vgabre) { VG.ver = d.vgabre; vgPaint(); const pg = $id('vigiaPage'); if (pg) pg.scrollTop = 0; return; }
   if (d.vgpublica) return vgPublicar(d.vgpublica);
+  if (d.vgachtodos) { const q = vgPr(d.vgachtodos), L = (q && q.achados) || [], abre = !L.every((_, i) => VG.achAberto[d.vgachtodos + ':' + i]); L.forEach((_, i) => { if (abre) VG.achAberto[d.vgachtodos + ':' + i] = true; else delete VG.achAberto[d.vgachtodos + ':' + i]; }); return vgPaint(); }
   if (d.vgsug) return vgAdicionar(d.vgsug);
   if (d.vglink !== undefined) { if (d.vglink && typeof openExternal === 'function') openExternal(d.vglink); else if (d.vglink) invoke('open_url', { url: d.vglink }).catch(() => {}); return; }
   if (d.vgtira !== undefined) {
@@ -729,7 +742,7 @@ function vgMount() {
   pg.addEventListener('click', vgClick);
   pg.addEventListener('change', vgChange);
   /* "ajustes" de um projeto aberto à mão continua aberto quando a tela é redesenhada */
-  pg.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.vgcfg; if (k === undefined) return; if (e.target.open) VG.cfgAberto = k; else if (VG.cfgAberto === k) VG.cfgAberto = ''; }, true);
+  pg.addEventListener('toggle', e => { const ac = e.target.dataset && e.target.dataset.vgach; if (ac) { if (e.target.open) VG.achAberto[ac] = true; else delete VG.achAberto[ac]; return; } const k = e.target.dataset && e.target.dataset.vgcfg; if (k === undefined) return; if (e.target.open) VG.cfgAberto = k; else if (VG.cfgAberto === k) VG.cfgAberto = ''; }, true);
   pg.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.vgtexto; if (k) VG.rascunho[k] = e.target.value; if (e.target.id === 'vgFeitosQ') { VG.feitosQ = e.target.value; vgPaint(); } if (e.target.id === 'vgBusca') { VG.busca = e.target.value; vgPaint(); } });
   pg.addEventListener('submit', e => { if (e.target.id === 'vgAdd') { e.preventDefault(); const i = $id('vgNovo'), v = i.value; i.value = ''; vgAdicionar(v); } });
 }

@@ -221,3 +221,24 @@
 .vgrepo-m.on{color:var(--accent)}
 @media (max-width:1100px){.vgcols{gap:18px}.vgdoc{padding:24px 20px 28px;font-size:14.5px}.vgdoc h1{font-size:22px}}
 @media (max-width:860px){.vgside{max-height:none;overflow:visible;padding-right:0}}
+
+/* achado legível (10/12): fechado mostra peso, título e UMA frase; o caminho no código, a prova e a correção abrem no clique */
+.vgdoc .vgach{padding:0;gap:0}
+.vgach>details>summary{list-style:none;cursor:pointer;display:flex;gap:12px;align-items:flex-start;padding:14px 16px}
+.vgach>details>summary::-webkit-details-marker{display:none}
+.vgach>details>summary::after{content:"›";flex:none;color:var(--muted);font-size:18px;line-height:1.2;transition:transform .12s}
+.vgach>details[open]>summary::after{transform:rotate(90deg)}
+.vgach>details>summary:hover{background:var(--accent-soft)}
+.vgach>details>summary input{flex:none;margin-top:3px}
+.vgach-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.vgach-m{font-size:var(--fs-xs);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.vgach-m .vgg,.vgach-m .vgprova{border:0;padding:0;font-size:inherit;font-weight:700}
+.vgach-m .vgprova{font-weight:400;color:var(--muted)}.vgach-m .vgprova.ok{color:var(--ok);font-weight:700}
+.vgach-c b{font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.vgach-f{color:var(--text-2);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.vgach-b{display:flex;flex-direction:column;gap:14px;padding:4px 16px 16px 41px;border-top:1px solid var(--border);padding-top:14px;max-width:70ch}
+.vgach-b .vgtx,.vgach-b .vgfix{font-size:14px;line-height:1.6;color:var(--text-2);display:flex;flex-direction:column;gap:4px}
+.vgach-b code,.vgdoc-t code{font-size:.86em;padding:1px 4px;border-radius:var(--r-xs);background:var(--bg);border:1px solid var(--border);overflow-wrap:anywhere}
+.vgach-b pre code{border:0;padding:0;background:none}
+.vgdoc-s h2 .btn{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400}
+@media (max-width:1100px){.vgach-b{padding-left:16px}}
