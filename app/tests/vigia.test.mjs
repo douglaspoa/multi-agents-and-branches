@@ -245,3 +245,9 @@ test('PR meu: não entra na fila automática, não vira alerta, e o Vigia não c
   f.pend['o/r#8'].ok({ ...revisado, achados: [] }); await tique(); await tique();
   assert.ok(!f.log.some(l => l.startsWith('publica')), 'nada é publicado no meu próprio PR: ' + f.log.join(' | '));
 });
+
+test('PR aberto há mais de 10 dias: fica de fora da fila automática, com o motivo escrito', () => {
+  const velho = { slug: 'o/r', number: 3, estado: 'antigo' };
+  assert.deepEqual(V.vgSelo(velho), { tx: 'aberto há mais de 10 dias — não reviso sozinho', tom: 'mute' });
+  assert.deepEqual(V.vgFila([velho, { slug: 'o/r', number: 9, estado: 'fila' }]).map(p => p.number), [9]);
+});

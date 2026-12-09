@@ -72,6 +72,7 @@ function vgSelo(p) {
   if (e === 'fila') return { tx: p.desatualizado ? 'commit novo — na fila' : 'na fila', tom: 'wait' };
   if (e === 'rascunho') return { tx: 'rascunho — espera ficar pronto', tom: 'mute' };
   if (e === 'meu') return { tx: 'seu PR — não reviso sozinho', tom: 'mute' };
+  if (e === 'antigo') return { tx: 'aberto há mais de 10 dias — não reviso sozinho', tom: 'mute' };
   if (e === 'erro') return { tx: 'não consegui revisar', tom: 'bad' };
   const c = vgConta(p && p.achados), x = vgProblema(p), nReg = x.risco + x.semMotivo;
   if (!c.total && nReg) return { tx: nReg + (nReg === 1 ? ' mudança de regra pra olhar' : ' mudanças de regra pra olhar'), tom: x.risco ? 'bad' : 'warn' };
