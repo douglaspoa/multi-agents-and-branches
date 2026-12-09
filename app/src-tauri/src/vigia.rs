@@ -166,7 +166,12 @@ pub(crate) fn vigia_listar() -> Vec<serde_json::Value> {
 /// - PR novo, ou com commit novo desde a última revisão → "fila" (rascunho espera: "rascunho").
 /// - PR já revisado nesse mesmo commit → fica como está, com os achados.
 /// - PR que não está mais aberto → sai (devolvido em `fechados`, pra apagar o arquivo).
-pub(crate) fn mescla(slug: &str, abertos: &[serde_json::Value], guardados: &[serde_json::Value]) -> (Vec<serde_json::Value>, Vec<u64>) {
+/// As contas do GitHub ligadas neste computador — PR aberto por uma delas é "meu" e o Vigia não revisa sozinho.
+fn minhas_contas() -> Vec<String> {
+    gh_accounts_with(&gh_bin()).unwrap_or_default().into_iter().map(|a| a.user).filter(|u| !u.is_empty()).collect()
+}
+
+pub(crate) fn mescla(slug: &str, abertos: &[serde_json::Value], guardados: &[serde_json::Value], meus: &[String]) -> (Vec<serde_json::Value>, Vec<u64>) {
     let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     let mut out = Vec::new();
     let mut vivos = std::collections::HashSet::new();
@@ -178,7 +183,12 @@ pub(crate) fn mescla(slug: &str, abertos: &[serde_json::Value], guardados: &[ser
         let revisado = antigo.map(|g| s(g, "revisadoSha")).unwrap_or_default();
         let rascunho = a.get("isDraft").and_then(|b| b.as_bool()).unwrap_or(false);
         let estado_antigo = antigo.map(|g| s(g, "estado")).unwrap_or_default();
+        // PR aberto pela própria pessoa (qualquer conta do GitHub ligada aqui): o Vigia NÃO revisa sozinho. Se ela pediu a revisão
+        // à mão, o resultado daquele commit continua à vista; fora disso fica parado como "seu PR".
+        let autor = a.pointer("/author/login").and_then(|x| x.as_str()).unwrap_or("");
+        let meu = !autor.is_empty() && meus.iter().any(|m| m.eq_ignore_ascii_case(autor));
         let estado = if !head.is_empty() && head == revisado { if estado_antigo == "erro" { "erro".to_string() } else { "pronto".to_string() } }
+            else if meu { "meu".to_string() }
             else if rascunho { "rascunho".to_string() }
             else if estado_antigo == "revisando" { "revisando".to_string() }
             else { "fila".to_string() };
@@ -195,6 +205,7 @@ pub(crate) fn mescla(slug: &str, abertos: &[serde_json::Value], guardados: &[ser
         o.insert("base".into(), s(a, "baseRefName").into());
         o.insert("updatedAt".into(), s(a, "updatedAt").into());
         o.insert("rascunho".into(), rascunho.into());
+        o.insert("meu".into(), meu.into());
         // commit novo depois de uma revisão: os achados antigos ficam à vista, marcados como de um commit anterior
         if !revisado.is_empty() && head != revisado { o.insert("desatualizado".into(), true.into()); } else { o.remove("desatualizado"); }
         o.insert("estado".into(), estado.into());
@@ -209,13 +220,14 @@ pub(crate) fn vigia_varrer() -> Result<serde_json::Value, String> {
     let cfg = config_ler();
     let mut erros: Vec<String> = Vec::new();
     let mut sairam: Vec<serde_json::Value> = Vec::new();
+    let meus = minhas_contas();
     for r in cfg.get("repos").and_then(|r| r.as_array()).cloned().unwrap_or_default() {
         if r.get("ativo").and_then(|b| b.as_bool()) == Some(false) { continue; }
         let Some(slug) = r.get("slug").and_then(|s| s.as_str()) else { continue };
         match gh_json(slug, &["pr", "list", "--repo", slug, "--state", "open", "--limit", "100", "--json", "number,title,url,author,headRefOid,baseRefName,updatedAt,isDraft,body"], 40) {
             Ok(v) => {
                 let guardados = prs_de(slug);
-                let (novos, fechados) = mescla(slug, v.as_array().map(|a| a.as_slice()).unwrap_or(&[]), &guardados);
+                let (novos, fechados) = mescla(slug, v.as_array().map(|a| a.as_slice()).unwrap_or(&[]), &guardados, &meus);
                 for p in &novos { let _ = pr_gravar(p); }
                 // PR que não está mais aberto (mergeado ou fechado) SAI da lista; a tela é avisada de quais foram e por quê
                 for n in fechados {
@@ -749,7 +761,7 @@ mod tests {
             json!({ "slug": "o/r", "number": 3, "headSha": "ccc", "revisadoSha": "ccc", "estado": "pronto" }),
             json!({ "slug": "o/r", "number": 6, "headSha": "fff", "revisadoSha": "fff", "estado": "erro", "erro": "deu ruim" }),
         ];
-        let (out, fechados) = mescla("o/r", &[gh(1, "aaa", false), gh(2, "novo", false), gh(4, "ddd", false), gh(5, "eee", true), gh(6, "fff", false)], &guardados);
+        let (out, fechados) = mescla("o/r", &[gh(1, "aaa", false), gh(2, "novo", false), gh(4, "ddd", false), gh(5, "eee", true), gh(6, "fff", false)], &guardados, &[]);
         let de = |n: u64| out.iter().find(|p| p["number"] == n).unwrap().clone();
         assert_eq!(de(1)["estado"], "pronto"); assert_eq!(de(1)["achados"][0]["titulo"], "x", "revisado no mesmo commit: fica como está");
         assert_eq!(de(2)["estado"], "fila", "commit novo volta pra fila"); assert_eq!(de(2)["desatualizado"], true); assert_eq!(de(2)["achados"][0]["titulo"], "y", "os achados antigos ficam à vista");
@@ -757,6 +769,27 @@ mod tests {
         assert_eq!(de(5)["estado"], "rascunho", "rascunho espera");
         assert_eq!(de(6)["estado"], "erro", "erro no mesmo commit não fica tentando sem parar");
         assert_eq!(fechados, vec![3], "PR que fechou sai");
+    }
+
+    #[test]
+    fn pr_aberto_por_mim_nunca_entra_na_fila_sozinho() {
+        let gh = |n: u64, sha: &str, autor: &str| json!({ "number": n, "title": format!("PR {n}"), "url": "", "author": { "login": autor }, "headRefOid": sha, "baseRefName": "main", "updatedAt": "", "isDraft": false, "body": "" });
+        let guardados = vec![
+            json!({ "slug": "o/r", "number": 2, "headSha": "bbb", "estado": "fila" }),
+            json!({ "slug": "o/r", "number": 3, "headSha": "ccc", "revisadoSha": "ccc", "estado": "pronto", "achados": [{ "titulo": "z" }] }),
+            json!({ "slug": "o/r", "number": 4, "headSha": "ddd", "estado": "revisando" }),
+        ];
+        let meus = vec!["Dev-Fulano".to_string(), "dev-fulano-trabalho".to_string()];
+        let (out, _) = mescla("o/r", &[gh(1, "aaa", "dev-fulano"), gh(2, "bbb", "dev-fulano-trabalho"), gh(3, "ccc", "dev-fulano"), gh(4, "ddd", "dev-fulano"), gh(5, "eee", "ana"), gh(6, "novo", "dev-fulano")], &guardados, &meus);
+        let de = |n: u64| out.iter().find(|p| p["number"] == n).unwrap().clone();
+        assert_eq!(de(1)["estado"], "meu", "PR meu novo não entra na fila (maiúscula/minúscula não importa)"); assert_eq!(de(1)["meu"], true);
+        assert_eq!(de(2)["estado"], "meu", "o que já esperava na fila sai dela — vale pra qualquer conta minha");
+        assert_eq!(de(3)["estado"], "pronto", "revisão que eu pedi à mão continua à vista naquele commit"); assert_eq!(de(3)["meu"], true);
+        assert_eq!(de(4)["estado"], "meu", "nem o que ficou marcado como revisando");
+        assert_eq!(de(5)["estado"], "fila", "PR dos outros segue normal"); assert_eq!(de(5)["meu"], false);
+        assert_eq!(de(6)["estado"], "meu");
+        let (out2, _) = mescla("o/r", &[gh(1, "aaa", "dev-fulano")], &[], &[]);
+        assert_eq!(out2[0]["estado"], "fila", "sem conta conhecida, nada é tratado como meu");
     }
 
     #[test]

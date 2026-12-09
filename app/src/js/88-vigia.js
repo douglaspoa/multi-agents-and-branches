@@ -32,7 +32,7 @@ function vgProblema(p) {
 }
 /** O PR está em ALERTA: a revisão achou problema e a pessoa ainda não marcou que leu ESTA revisão. Puro.
  *  Commit novo revisado com problema alerta de novo (o "li" vale pro commit que foi lido). */
-function vgAlerta(p) { return !!(p && p.revisadoSha && p.estado !== 'erro' && vgProblema(p).tem && p.lidoSha !== p.revisadoSha); }
+function vgAlerta(p) { return !!(p && !p.meu && p.revisadoSha && p.estado !== 'erro' && vgProblema(p).tem && p.lidoSha !== p.revisadoSha); }
 /** Os PRs em alerta, do mais grave pro menos (críticos, altos, regras arriscadas…), e nos empates o mais novo. Puro. */
 function vgAlertas(prs) {
   const peso = p => { const x = vgProblema(p); return x.critica * 1e6 + x.alta * 1e4 + x.risco * 1e3 + x.media * 10 + x.semMotivo; };
@@ -71,6 +71,7 @@ function vgSelo(p) {
   if (e === 'revisando') return { tx: 'revisando…', tom: 'run' };
   if (e === 'fila') return { tx: p.desatualizado ? 'commit novo — na fila' : 'na fila', tom: 'wait' };
   if (e === 'rascunho') return { tx: 'rascunho — espera ficar pronto', tom: 'mute' };
+  if (e === 'meu') return { tx: 'seu PR — não reviso sozinho', tom: 'mute' };
   if (e === 'erro') return { tx: 'não consegui revisar', tom: 'bad' };
   const c = vgConta(p && p.achados), x = vgProblema(p), nReg = x.risco + x.semMotivo;
   if (!c.total && nReg) return { tx: nReg + (nReg === 1 ? ' mudança de regra pra olhar' : ' mudanças de regra pra olhar'), tom: x.risco ? 'bad' : 'warn' };
@@ -82,7 +83,7 @@ function vgSelo(p) {
 /** Os PRs que o Vigia deve revisar agora: todos os que esperam, na ordem da lista — do número MAIOR (mais novo) pro menor. Puro.
  *  Sem teto por dia (10/12, pedido do dono): o limite é só o das vagas — até 4 revisões ao mesmo tempo. */
 function vgFila(prs) {
-  return vgOrdena((prs || []).filter(p => p && p.estado === 'fila'));
+  return vgOrdena((prs || []).filter(p => p && p.estado === 'fila' && !p.meu));
 }
 
 /** O comentário que vai pro PR (markdown), com os achados que a pessoa deixou marcados. Puro. */
@@ -285,7 +286,7 @@ function vgSairam(L) {
  *  A regra (o que aprova, o que só comenta) e as travas (commit certo, uma vez só) são do motor: vigia_publicar. */
 async function vgAuto(novo) {
   const cfg = ((VG.cfg && VG.cfg.repos) || []).find(r => r.slug === novo.slug);
-  if (!cfg || !cfg.auto || novo.estado !== 'pronto' || novo.desatualizado || !novo.revisadoSha) return;
+  if (!cfg || !cfg.auto || novo.meu || novo.estado !== 'pronto' || novo.desatualizado || !novo.revisadoSha) return;
   const k = vgChave(novo), i = VG.prs.findIndex(x => vgChave(x) === k);
   try {
     const r = await invoke('vigia_publicar', { slug: novo.slug, number: novo.number, corpo: vgComentario(novo, null), sha: novo.revisadoSha });
