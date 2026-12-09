@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../src/js/88-vigia.js', import.meta.url), 'utf8');
-const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_TETO_DIA, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx };')();
+const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_TETO_DIA, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx, vgProblema, vgAlerta, vgAlertas, vgAlertaTx, vgMudancasMd, vgFiltra, vgBusca, vgFeitosFiltra, vgFeitoTx };')();
 const A = [
   { gravidade: 'critica', tipo: 'seguranca', titulo: 'SQL montado com texto do usuário', arquivo: 'src/pedidos.ts', linha: 42, explicacao: 'O filtro entra direto na consulta.', confirmado: true, prova: 'node .vigia-prova/sql.js → devolveu pedidos de outro cliente', correcao: 'Use parâmetros ($1).' },
   { gravidade: 'media', tipo: 'qualidade', titulo: 'Erro engolido no catch', arquivo: 'src/frete.ts', linha: 10, explicacao: 'O catch vazio esconde a falha.', confirmado: false, prova: '', correcao: 'Propague o erro.' },
@@ -155,4 +155,54 @@ test('automático: só publica onde a pessoa ligou, só de revisão limpa do com
   const g = fila(SEIS(), [{ slug: 'o/r', auto: '' }]);
   g.vgEnfileira(['o/r#1'], false); await tique(); g.pend['o/r#1'].ok({ slug: 'o/r', number: 1, estado: 'pronto', achados: [], revisadoSha: 'aaa1' }); await tique(); await tique();
   assert.equal(g.log.filter(l => l.startsWith('publica:')).length, 0, 'desligado: nada vai pro GitHub');
+});
+
+const MUD = (av, extra) => Object.assign({ titulo: 'Teto de exportação', arquivo: 'app/config.py', linha: 4, antes: '1.000 linhas', depois: '100.000 linhas', motivo: '', avaliacao: av, porque: 'Ninguém explicou.' }, extra || {});
+const PRA = (n, o) => Object.assign({ slug: 'minha-org/loja-api', number: n, title: 'PR ' + n, autor: 'ana', base: 'main', estado: 'pronto', revisadoSha: 'sha' + n, achados: [], mudancas: [] }, o || {});
+
+test('alerta: PR com problema fica em alerta até a pessoa ler ESTA revisão; commit novo com problema alerta de novo', () => {
+  assert.equal(V.vgAlerta(PRA(1)), false, 'PR limpo não alerta');
+  assert.equal(V.vgAlerta(PRA(1, { achados: [{ gravidade: 'baixa', titulo: 'nome' }] })), false, 'só achado baixo não alerta');
+  assert.equal(V.vgAlerta(PRA(1, { mudancas: [MUD('faz-sentido')] })), false, 'mudança explicada e coerente não alerta');
+  for (const o of [{ achados: [{ gravidade: 'media', titulo: 'x' }] }, { achados: [{ gravidade: 'critica', titulo: 'x' }] }, { mudancas: [MUD('arriscada')] }, { mudancas: [MUD('sem-justificativa')] }]) assert.equal(V.vgAlerta(PRA(1, o)), true, JSON.stringify(o).slice(0, 60));
+  const p = PRA(2, { achados: [{ gravidade: 'alta', titulo: 'IDOR' }] });
+  assert.equal(V.vgAlerta(Object.assign({}, p, { lidoSha: 'sha2' })), false, 'lido: sai do alerta');
+  assert.equal(V.vgAlerta(Object.assign({}, p, { lidoSha: 'sha2', revisadoSha: 'outro' })), true, 'revisão de commit novo com problema: volta');
+  assert.equal(V.vgAlerta(PRA(3, { revisadoSha: '', achados: [{ gravidade: 'alta', titulo: 'x' }] })), false, 'sem revisão não há alerta');
+  assert.equal(V.vgAlerta(Object.assign({}, p, { estado: 'fila', desatualizado: true })), true, 'esperando a revisão do commit novo, o alerta do anterior continua');
+});
+
+test('alertas: o mais grave primeiro; o resumo diz quantos de cada e mostra as 3 linhas piores, com as regras', () => {
+  const L = [
+    PRA(10, { achados: [{ gravidade: 'media', titulo: 'm' }] }),
+    PRA(11, { achados: [{ gravidade: 'critica', titulo: 'SQL injection', arquivo: 'a.py', linha: 3 }, { gravidade: 'alta', titulo: 'IDOR' }, { gravidade: 'media', titulo: 'erro engolido' }, { gravidade: 'baixa', titulo: 'nome' }], mudancas: [MUD('arriscada', { titulo: 'Membro pode apagar' }), MUD('sem-justificativa')] }),
+    PRA(12, { mudancas: [MUD('arriscada')] }), PRA(13), PRA(14, { achados: [{ gravidade: 'alta', titulo: 'a' }], lidoSha: 'sha14' }),
+  ];
+  assert.deepEqual(V.vgAlertas(L).map(p => p.number), [11, 12, 10]);
+  const t = V.vgAlertaTx(L[1]);
+  assert.deepEqual(t.etiquetas.map(e => e.tx), ['1 crítica', '1 alta', '1 regra mudou com risco', '1 média', '1 regra mudou sem explicação']);
+  assert.deepEqual(t.linhas.map(l => l.tx), ['SQL injection', 'IDOR', 'Regra: Membro pode apagar (1.000 linhas → 100.000 linhas)']);
+  assert.equal(t.linhas[0].onde, 'a.py:3'); assert.equal(t.mais, 2);
+  assert.equal(V.vgSelo(L[2]).tx, '1 mudança de regra pra olhar'); assert.equal(V.vgSelo(L[2]).tom, 'bad');
+  assert.deepEqual(V.vgFiltra(L, 'alertas').map(p => p.number), [10, 11, 12]); assert.deepEqual(V.vgFiltra(L, 'regras').map(p => p.number), [11, 12]);
+  assert.deepEqual(V.vgBusca(L, 'membro apagar').map(p => p.number), [11], 'a pesquisa acha pela mudança de regra');
+});
+
+test('mudança de regra: vai pro comentário e pro relatório com antes → depois, o que o autor disse e a avaliação', () => {
+  const p = PRA(20, { resumo: 'Sobe o teto.', mudancas: [MUD('sem-justificativa'), MUD('faz-sentido', { titulo: 'Sessão 30 → 60 min', motivo: 'Chamado SUP-412', antes: '30 min', depois: '60 min', porque: 'Coerente.' })], cobertura: { alterados: 4, lidos: 4, naoVistos: [], conferido: ['rotas'] }, contraprova: 'feita', descartados: [{ titulo: 'x', motivo: 'y' }], revisadoEm: 1 });
+  const c = V.vgComentario(p, null);
+  assert.match(c, /Mudanças de regra que pedem explicação/); assert.match(c, /Teto de exportação.*sem explicação/); assert.match(c, /Antes: 1\.000 linhas → Depois: 100\.000 linhas/); assert.match(c, /O autor disse: _nada/);
+  assert.ok(!/Sessão 30/.test(c), 'a mudança que faz sentido não vai pro comentário no PR');
+  assert.equal(V.vgComentario(PRA(21, { mudancas: [MUD('faz-sentido')] }), null), '', 'nada a dizer → sem comentário');
+  const r = V.vgRelatorio([p], {}, '09/12/2026 10:00');
+  assert.match(r, /### Mudanças de regra/); assert.match(r, /Sessão 30 → 60 min.*faz sentido/); assert.match(r, /O autor disse: Chamado SUP-412/);
+  assert.match(r, /leu 4 de 4 arquivos alterados.*contraprova feita \(1 suspeita\(s\) descartada\(s\)\)/);
+});
+
+test('o que ele fez sozinho: filtra por ação e pesquisa por número, autor, título e repositório', () => {
+  const H = [{ fez: 'aprovou', slug: 'minha-org/loja-api', number: 320, title: 'Anexos dos pedidos', autor: 'caio', graves: 0, medios: 0, baixos: 1, regras: 0 }, { fez: 'comentou', slug: 'minha-org/loja-web', number: 141, title: 'Ajuste no rodapé', autor: 'bruno', graves: 1, medios: 2, baixos: 0, regras: 1 }, { fez: 'aprovou', slug: 'minha-org/loja-web', number: 150, title: 'Cupom', autor: 'ana', graves: 0, medios: 0, baixos: 0, regras: 0 }];
+  assert.deepEqual(V.vgFeitosFiltra(H, 'aprovou', '').map(x => x.number), [320, 150]); assert.deepEqual(V.vgFeitosFiltra(H, 'comentou', '').map(x => x.number), [141]);
+  assert.deepEqual(V.vgFeitosFiltra(H, 'todos', 'loja-web ana').map(x => x.number), [150]); assert.deepEqual(V.vgFeitosFiltra(H, 'todos', '#141').map(x => x.number), [141]); assert.equal(V.vgFeitosFiltra(H, 'aprovou', 'bruno').length, 0);
+  assert.equal(V.vgFeitoTx(H[2]), 'nada encontrado'); assert.equal(V.vgFeitoTx(H[1]), '1 achado grave · 2 médios · 1 regra pra olhar'); assert.equal(V.vgFeitoTx(H[0]), '1 baixo');
+  assert.deepEqual(V.vgFiltra([{ number: 1, autoFez: 'aprovou' }, { number: 2, autoFez: 'nada' }, { number: 3 }], 'auto').map(p => p.number), [1]);
 });

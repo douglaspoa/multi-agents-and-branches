@@ -11,6 +11,7 @@ const VG_GRAV = { critica: 'crítica', alta: 'alta', media: 'média', baixa: 'ba
 const VG_TIPO = { seguranca: 'segurança', qualidade: 'qualidade', 'uso-indevido': 'uso indevido' };
 const VG_TETO_DIA = 20;
 const VG_AUTO = { '': 'só me avisar', comentar: 'comentar sozinho', aprovar: 'comentar e aprovar sozinho' };
+const VG_AVAL = { arriscada: 'arriscada', 'sem-justificativa': 'sem explicação', 'faz-sentido': 'faz sentido' };
 const VG_VAGAS = 4; /* revisões ao mesmo tempo (o motor tem as mesmas 4 vagas) */
 
 /** Quantos achados de cada gravidade. Puro. */
@@ -24,6 +25,47 @@ function vgConta(achados) {
   return c;
 }
 
+/** O que há de problema num PR revisado: achados por peso + mudanças de regra que pedem olhar. Puro. */
+function vgProblema(p) {
+  const c = vgConta(p && p.achados), M = (p && p.mudancas) || [];
+  const risco = M.filter(m => m.avaliacao === 'arriscada').length, semMotivo = M.filter(m => m.avaliacao === 'sem-justificativa').length;
+  return { graves: c.critica + c.alta, critica: c.critica, alta: c.alta, media: c.media, risco, semMotivo, tem: c.critica + c.alta + c.media + risco + semMotivo > 0 };
+}
+/** O PR está em ALERTA: a revisão achou problema e a pessoa ainda não marcou que leu ESTA revisão. Puro.
+ *  Commit novo revisado com problema alerta de novo (o "li" vale pro commit que foi lido). */
+function vgAlerta(p) { return !!(p && p.revisadoSha && p.estado !== 'erro' && vgProblema(p).tem && p.lidoSha !== p.revisadoSha); }
+/** Os PRs em alerta, do mais grave pro menos (críticos, altos, regras arriscadas…), e nos empates o mais novo. Puro. */
+function vgAlertas(prs) {
+  const peso = p => { const x = vgProblema(p); return x.critica * 1e6 + x.alta * 1e4 + x.risco * 1e3 + x.media * 10 + x.semMotivo; };
+  return (prs || []).filter(vgAlerta).sort((a, b) => peso(b) - peso(a) || (+b.number || 0) - (+a.number || 0));
+}
+/** O resumo curto do alerta: as etiquetas ("2 críticas", "1 regra arriscada") e as 3 linhas mais graves. Puro. */
+function vgAlertaTx(p) {
+  const x = vgProblema(p), pl = (n, um, mais) => n + ' ' + (n === 1 ? um : mais), et = [];
+  if (x.critica) et.push({ tx: pl(x.critica, 'crítica', 'críticas'), tom: 'bad' });
+  if (x.alta) et.push({ tx: pl(x.alta, 'alta', 'altas'), tom: 'bad' });
+  if (x.risco) et.push({ tx: pl(x.risco, 'regra mudou com risco', 'regras mudaram com risco'), tom: 'bad' });
+  if (x.media) et.push({ tx: pl(x.media, 'média', 'médias'), tom: 'warn' });
+  if (x.semMotivo) et.push({ tx: pl(x.semMotivo, 'regra mudou sem explicação', 'regras mudaram sem explicação'), tom: 'warn' });
+  const ordem = { critica: 0, alta: 1, media: 3 }, L = [];
+  (p.achados || []).forEach(a => { if (ordem[a.gravidade] !== undefined) L.push({ o: ordem[a.gravidade], tx: a.titulo, onde: a.arquivo ? a.arquivo + (a.linha ? ':' + a.linha : '') : '', tom: a.gravidade === 'media' ? 'warn' : 'bad' }); });
+  (p.mudancas || []).forEach(m => { if (m.avaliacao !== 'faz-sentido') L.push({ o: m.avaliacao === 'arriscada' ? 2 : 4, tx: 'Regra: ' + m.titulo + (m.antes || m.depois ? ' (' + (m.antes || '?') + ' → ' + (m.depois || '?') + ')' : ''), onde: m.arquivo || '', tom: m.avaliacao === 'arriscada' ? 'bad' : 'warn' }); });
+  L.sort((a, b) => a.o - b.o);
+  return { etiquetas: et, linhas: L.slice(0, 3), mais: Math.max(0, L.length - 3) };
+}
+/** As mudanças de regra em Markdown (pro comentário e pro relatório). Puro. */
+function vgMudancasMd(M, titulo) {
+  const L = (M || []); if (!L.length) return [];
+  const o = [titulo, ''];
+  L.forEach(m => {
+    o.push('- **' + m.titulo + '** — _' + (VG_AVAL[m.avaliacao] || m.avaliacao) + '_' + (m.arquivo ? ' · `' + m.arquivo + (m.linha ? ':' + m.linha : '') + '`' : ''));
+    if (m.antes || m.depois) o.push('  - Antes: ' + (m.antes || '?') + ' → Depois: ' + (m.depois || '?'));
+    o.push('  - O autor disse: ' + (m.motivo ? m.motivo : '_nada — a mudança não está explicada na descrição nem nos commits_'));
+    if (m.porque) o.push('  - Avaliação: ' + m.porque);
+  });
+  o.push('');
+  return o;
+}
 /** O selo de um PR na lista: { tx, tom }. Puro. */
 function vgSelo(p) {
   const e = p && p.estado;
@@ -31,7 +73,8 @@ function vgSelo(p) {
   if (e === 'fila') return { tx: p.desatualizado ? 'commit novo — na fila' : 'na fila', tom: 'wait' };
   if (e === 'rascunho') return { tx: 'rascunho — espera ficar pronto', tom: 'mute' };
   if (e === 'erro') return { tx: 'não consegui revisar', tom: 'bad' };
-  const c = vgConta(p && p.achados);
+  const c = vgConta(p && p.achados), x = vgProblema(p), nReg = x.risco + x.semMotivo;
+  if (!c.total && nReg) return { tx: nReg + (nReg === 1 ? ' mudança de regra pra olhar' : ' mudanças de regra pra olhar'), tom: x.risco ? 'bad' : 'warn' };
   if (!c.total) return { tx: 'nada encontrado', tom: 'ok' };
   const pior = c.critica ? 'critica' : c.alta ? 'alta' : c.media ? 'media' : 'baixa';
   return { tx: c.total + (c.total === 1 ? ' achado' : ' achados') + ' · pior: ' + VG_GRAV[pior], tom: (pior === 'critica' || pior === 'alta') ? 'bad' : 'warn' };
@@ -46,9 +89,11 @@ function vgFila(prs, feitosHoje, teto) {
 /** O comentário que vai pro PR (markdown), com os achados que a pessoa deixou marcados. Puro. */
 function vgComentario(p, escolhidos) {
   const L = (p.achados || []).filter((a, i) => !escolhidos || escolhidos.includes(i));
-  if (!L.length) return '';
+  const M = (p.mudancas || []).filter(m => m.avaliacao !== 'faz-sentido');
+  if (!L.length && !M.length) return '';
   const linhas = ['### Revisão do Vigia de PRs (Starfork)', ''];
   if (p.resumo) linhas.push(String(p.resumo).trim(), '');
+  linhas.push(...vgMudancasMd(M, '**Mudanças de regra que pedem explicação**'));
   L.forEach((a, i) => {
     linhas.push('**' + (i + 1) + '. [' + (VG_GRAV[a.gravidade] || a.gravidade) + ' · ' + (VG_TIPO[a.tipo] || a.tipo) + '] ' + a.titulo + '**');
     if (a.arquivo) linhas.push('`' + a.arquivo + (a.linha ? ':' + a.linha : '') + '`');
@@ -82,12 +127,15 @@ function vgBusca(prs, q) {
   if (u) return (prs || []).filter(p => String(p.slug).toLowerCase() === u[1] && String(p.number) === u[2]);
   const ts = tx.split(/\s+/).filter(Boolean);
   return (prs || []).filter(p => {
-    const onde = [p.title, p.autor, p.slug, p.base, p.resumo].concat((p.achados || []).map(a => a.titulo + ' ' + (a.arquivo || ''))).join(' ').toLowerCase();
+    const onde = [p.title, p.autor, p.slug, p.base, p.resumo].concat((p.achados || []).map(a => a.titulo + ' ' + (a.arquivo || '')), (p.mudancas || []).map(m => m.titulo + ' ' + (m.arquivo || ''))).join(' ').toLowerCase();
     return ts.every(t => { const n = t.match(/^#?(\d+)$/); return n ? (String(p.number) === n[1] || (t[0] !== '#' && onde.includes(t))) : onde.includes(t); });
   });
 }
 /** O filtro de estado da lista. Puro. */
 function vgFiltra(prs, f) {
+  if (f === 'alertas') return (prs || []).filter(vgAlerta);
+  if (f === 'auto') return (prs || []).filter(p => p.autoFez === 'aprovou' || p.autoFez === 'comentou');
+  if (f === 'regras') return (prs || []).filter(p => (p.mudancas || []).some(m => m.avaliacao !== 'faz-sentido'));
   if (f === 'achados') return (prs || []).filter(p => (p.achados || []).length);
   if (f === 'graves') return (prs || []).filter(p => { const c = vgConta(p.achados); return c.critica + c.alta > 0; });
   if (f === 'espera') return (prs || []).filter(p => ['fila', 'revisando', 'erro'].includes(p.estado));
@@ -99,6 +147,17 @@ function vgAutoTx(p) {
   if (p.autoFez === 'aprovou') return 'aprovado pelo Vigia';
   if (p.autoFez === 'comentou') return 'comentado pelo Vigia';
   return p.autoMotivo && /próprio PR/.test(p.autoMotivo) ? 'não aprovado: é um PR seu' : '';
+}
+/** O histórico do que o Vigia fez sozinho, filtrado: f = todos|aprovou|comentou, q = texto (número, título, autor, repositório). Puro. */
+function vgFeitosFiltra(L, f, q) {
+  const ts = String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return (L || []).filter(x => (f !== 'aprovou' && f !== 'comentou') || x.fez === f).filter(x => { const onde = [x.title, x.autor, x.slug, '#' + x.number, x.number].join(' ').toLowerCase(); return ts.every(t => onde.includes(t)); });
+}
+/** O que havia no PR quando ele agiu, em palavras. Puro. */
+function vgFeitoTx(x) {
+  const pl = (n, um, mais) => n + ' ' + (n === 1 ? um : mais), o = [];
+  if (x.graves) o.push(pl(x.graves, 'achado grave', 'achados graves')); if (x.medios) o.push(pl(x.medios, 'médio', 'médios')); if (x.baixos) o.push(pl(x.baixos, 'baixo', 'baixos')); if (x.regras) o.push(pl(x.regras, 'regra pra olhar', 'regras pra olhar'));
+  return o.length ? o.join(' · ') : 'nada encontrado';
 }
 /** A ordem da lista: pelo número do PR, do maior (mais novo) pro menor; empate entre repositórios, pelo nome. Puro. */
 function vgOrdena(prs) { return (prs || []).slice().sort((a, b) => (+b.number || 0) - (+a.number || 0) || String(a.slug || '').localeCompare(String(b.slug || ''))); }
@@ -124,6 +183,9 @@ function vgRelatorio(prs, marcados, quando) {
     o.push('## ' + p.slug + ' #' + p.number + ' — ' + (p.title || ''), '');
     o.push((p.url ? p.url + ' · ' : '') + 'por ' + (p.autor || '?') + ' → ' + (p.base || '?') + ' · commit `' + String(p.revisadoSha || p.headSha || '').slice(0, 9) + '` · ' + (p.rodou ? 'com provas executadas' : 'só leitura do código') + (p.desatualizado ? ' · **o PR recebeu commit novo depois desta revisão**' : ''), '');
     if (p.resumo) o.push(String(p.resumo).trim(), '');
+    o.push(...vgMudancasMd(p.mudancas, '### Mudanças de regra'));
+    const cb = p.cobertura;
+    if (cb && (cb.alterados || (cb.conferido || []).length)) o.push('_Cobertura: leu ' + (cb.lidos || 0) + ' de ' + (cb.alterados || 0) + ' arquivos alterados' + ((cb.naoVistos || []).length ? ' · não viu: ' + cb.naoVistos.join('; ') : '') + ' · ' + (p.contraprova === 'feita' ? 'contraprova feita' + ((p.descartados || []).length ? ' (' + p.descartados.length + ' suspeita(s) descartada(s))' : '') : 'SEM contraprova') + '._', '');
     if (!A.length) { o.push('Nada encontrado neste PR.', ''); return; }
     A.forEach((a, i) => {
       o.push('### ' + (i + 1) + '. [' + (VG_GRAV[a.gravidade] || a.gravidade) + ' · ' + (VG_TIPO[a.tipo] || a.tipo) + '] ' + a.titulo, '');
@@ -144,7 +206,7 @@ function vgRelNome(prs, quando) {
 }
 // @vigia-puro-fim
 
-const VG = { cfg: null, prs: [], erros: [], quando: 0, varrendo: false, rodando: {}, espera: [], sel: {}, busca: '', filtro: 'todos', rel: null, aberto: {}, marcados: {}, rascunho: {}, sug: [], carregado: false, msg: '' };
+const VG = { cfg: null, prs: [], erros: [], quando: 0, varrendo: false, rodando: {}, espera: [], sel: {}, busca: '', filtro: 'todos', rel: null, aberto: {}, marcados: {}, rascunho: {}, sug: [], carregado: false, msg: '', feitos: null, feitosF: 'todos', feitosQ: '' };
 const VG_IC = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M8 1.8 2.6 3.9v3.6c0 3.2 2.2 5.6 5.4 6.7 3.2-1.1 5.4-3.5 5.4-6.7V3.9z"/><path d="m5.8 8 1.6 1.6 2.9-3.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function vgAtiva() { const t = (typeof tabById === 'function') ? tabById(activeTab) : null; return !!(t && t.kind === 'vigia'); }
@@ -218,6 +280,7 @@ async function vgAuto(novo) {
   try {
     const r = await invoke('vigia_publicar', { slug: novo.slug, number: novo.number, corpo: vgComentario(novo, null), sha: novo.revisadoSha });
     if (i >= 0) VG.prs[i] = r;
+    if (VG.feitos) VG.feitos.L = [];
     const nome = novo.slug.split('/').pop() + ' #' + novo.number;
     if (r.autoFez === 'aprovou') toast('Vigia — ' + nome + ' aprovado no GitHub (nada grave encontrado)', 'ok');
     else if (r.autoFez === 'comentou') toast('Vigia — ' + nome + ': comentei os achados no PR', 'info');
@@ -242,10 +305,10 @@ async function vgRoda(p, manual) {
     const novo = await invoke('vigia_revisar', { slug: p.slug, number: p.number, model: null, vaga });
     if (!manual) vgContaUma();
     const i = VG.prs.findIndex(x => vgChave(x) === k); if (i >= 0) VG.prs[i] = novo;
-    const c = vgConta(novo.achados);
-    if (novo.estado === 'pronto' && c.total) {
-      const grave = c.critica + c.alta;
-      const tx = p.slug.split('/').pop() + ' #' + p.number + ': ' + c.total + (c.total === 1 ? ' achado' : ' achados') + (grave ? ' (' + grave + (grave === 1 ? ' grave' : ' graves') + ')' : '');
+    const c = vgConta(novo.achados), pb = vgProblema(novo), nReg = pb.risco + pb.semMotivo;
+    if (novo.estado === 'pronto' && (c.total || nReg)) {
+      const grave = c.critica + c.alta + pb.risco;
+      const tx = p.slug.split('/').pop() + ' #' + p.number + (novo.autor ? ' (' + novo.autor + ')' : '') + ': ' + [c.total ? c.total + (c.total === 1 ? ' achado' : ' achados') + (c.critica + c.alta ? ' (' + (c.critica + c.alta) + (c.critica + c.alta === 1 ? ' grave' : ' graves') + ')' : '') : '', nReg ? nReg + (nReg === 1 ? ' mudança de regra pra olhar' : ' mudanças de regra pra olhar') : ''].filter(Boolean).join(' · ');
       if (grave && typeof pushNotif === 'function') pushNotif('Vigia de PRs', tx);
       toast('Vigia — ' + tx, grave ? 'warn' : 'info');
       VG.aberto[k] = VG.aberto[k] !== false && !!grave;
@@ -343,56 +406,118 @@ function vgAchadoHtml(a, i, k) {
       <span class="vgg">${esc(VG_GRAV[a.gravidade] || a.gravidade)}</span><span class="vgt">${esc(VG_TIPO[a.tipo] || a.tipo)}</span>
       <b>${esc(a.titulo)}</b>
       <span class="vgprova ${a.confirmado ? 'ok' : ''}" title="${a.confirmado ? 'O Vigia rodou uma prova e reproduziu o problema' : 'Suspeita lida no código — não foi executada'}">${a.confirmado ? 'provado' : 'suspeita'}</span></div>
-    ${a.arquivo ? `<div class="vgarq mono">${esc(a.arquivo)}${a.linha ? ':' + a.linha : ''}</div>` : ''}
+    ${a.arquivo ? `<div class="vgarq mono">${esc(a.arquivo)}${a.linha ? ':' + a.linha : ''}${a.confianca ? ' · confiança ' + esc(VG_GRAV[a.confianca] ? VG_GRAV[a.confianca].toLowerCase() : a.confianca) : ''}${a.soPrimeira ? ' · a contraprova não confirmou nem descartou este' : ''}</div>` : ''}
     ${a.explicacao ? `<div class="vgtx">${mdToHtml(a.explicacao)}</div>` : ''}
     ${a.prova ? `<details class="vgdet"><summary>${a.confirmado ? 'A prova que rodou' : 'O que ele observou'}</summary><pre>${esc(a.prova)}</pre></details>` : ''}
     ${a.correcao ? `<div class="vgfix"><span class="cmdhint">Como corrigir</span>${mdToHtml(a.correcao)}</div>` : ''}
   </li>`;
 }
+/** "O que ele fez sozinho": os PRs que o Vigia aprovou ou comentou no automático — inclusive os que já foram mergeados. */
+async function vgFeitosAbrir() {
+  VG.feitos = VG.feitos || { L: [] }; VG.feitos.aberto = true; vgPaint();
+  try { VG.feitos.L = await invoke('vigia_feitos') || []; } catch (e) { showErr(e, 'Não consegui ler o histórico do Vigia'); }
+  vgPaint();
+}
+function vgFeitosHtml() {
+  const T = (VG.feitos && VG.feitos.L) || [], L = vgFeitosFiltra(T, VG.feitosF, VG.feitosQ), nA = T.filter(x => x.fez === 'aprovou').length, nC = T.filter(x => x.fez === 'comentou').length;
+  const quando = ms => { try { return new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } };
+  return `<div class="vgpg vgrel">
+    <header class="vgh"><div><button type="button" class="btn sm quiet" id="vgFeitosVolta">← voltar pros PRs</button><h1>O que o Vigia fez sozinho</h1><p>Os PRs que ele aprovou ou comentou no GitHub, em seu nome, no modo automático. Ficam aqui mesmo depois de mergeados. ${T.length ? nA + (nA === 1 ? ' aprovação' : ' aprovações') + ' · ' + nC + (nC === 1 ? ' comentário' : ' comentários') : ''}</p></div></header>
+    ${T.length ? `<div class="vgbar">
+      <input class="in vgbar-q" id="vgFeitosQ" type="search" value="${escA(VG.feitosQ)}" placeholder="pesquisar: número, título, autor, repositório…" autocomplete="off" spellcheck="false" aria-label="pesquisar no histórico">
+      <select class="in vgbar-f" id="vgFeitosF" aria-label="mostrar">${[['todos', 'tudo'], ['aprovou', 'só o que aprovou'], ['comentou', 'só o que comentou']].map(o => `<option value="${o[0]}"${VG.feitosF === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>
+    </div>` : ''}
+    ${L.length ? `<div class="vgft-w"><table class="vgft"><thead><tr><th>Quando</th><th>O que fez</th><th>PR</th><th>Autor</th><th>O que havia</th><th></th></tr></thead><tbody>${L.map(x => `<tr>
+      <td class="nw">${esc(quando(x.em))}</td>
+      <td><span class="vgselo t-${x.fez === 'aprovou' ? 'ok' : 'warn'}">${x.fez === 'aprovou' ? 'aprovou' : 'comentou'}</span></td>
+      <td><b>${esc(x.title || '')}</b><small>${esc(x.slug)} <span class="mono">#${x.number}</span> → ${esc(x.base || '')} · commit <span class="mono">${esc(String(x.sha || '').slice(0, 9))}</span></small></td>
+      <td><strong>${esc(x.autor || '?')}</strong></td>
+      <td>${esc(vgFeitoTx(x))}</td>
+      <td class="nw">${x.revisaoUrl || x.url ? `<button type="button" class="btn sm quiet" data-vglink="${escA(x.revisaoUrl || x.url)}">ver no GitHub ↗</button>` : ''}</td>
+    </tr>`).join('')}</tbody></table></div>` : `<p class="cmdhint">${T.length ? 'Nada no histórico bate com a pesquisa.' : 'Ele ainda não aprovou nem comentou nenhum PR sozinho. Isso só acontece nos repositórios em que você escolher "comentar sozinho" ou "comentar e aprovar sozinho".'}</p>`}
+  </div>`;
+}
+function vgMudancaHtml(m) {
+  return `<li class="vgmud a-${esc(m.avaliacao)}">
+    <div class="vgach-h"><span class="vgg">${esc(VG_AVAL[m.avaliacao] || m.avaliacao)}</span><b>${esc(m.titulo)}</b></div>
+    ${m.arquivo ? `<div class="vgarq mono">${esc(m.arquivo)}${m.linha ? ':' + m.linha : ''}</div>` : ''}
+    ${m.antes || m.depois ? `<div class="vgad"><span><small>antes</small>${esc(m.antes || '?')}</span><i aria-hidden="true">→</i><span><small>depois</small>${esc(m.depois || '?')}</span></div>` : ''}
+    <div class="vgtx"><span class="cmdhint">O que o autor disse</span><p>${m.motivo ? esc(m.motivo) : '<em>Nada — a mudança não está explicada na descrição do PR nem nos commits.</em>'}</p></div>
+    ${m.porque ? `<div class="vgtx"><span class="cmdhint">Faz sentido?</span>${mdToHtml(m.porque)}</div>` : ''}
+  </li>`;
+}
+/** A área de alertas: os PRs com problema que você ainda não leu, do mais grave pro menos, com o autor em destaque. */
+function vgAlertasHtml() {
+  const A = vgAlertas(VG.prs); if (!A.length) return '';
+  return `<section class="vgsec vgal" id="vgAlertas" aria-label="PRs com problema que você ainda não leu"><h2>Precisam do seu olhar <small>${A.length === 1 ? '1 PR com problema, ainda não lido' : A.length + ' PRs com problema, ainda não lidos'}</small>${A.length > 1 ? '<button type="button" class="btn sm quiet" id="vgLidoTodos">marcar todos como lidos</button>' : ''}</h2>
+    ${A.map(p => { const k = vgChave(p), t = vgAlertaTx(p), tom = t.etiquetas.some(e => e.tom === 'bad') ? 'bad' : 'warn';
+      return `<article class="vgalc t-${tom}" data-vgalk="${escA(k)}">
+        <div class="vgalc-h">
+          <span class="vgav" aria-hidden="true">${esc(String(p.autor || '?').slice(0, 2).toUpperCase())}</span>
+          <div class="vgalc-t"><b>${esc(p.title || '')}</b><small><strong>${esc(p.autor || 'autor desconhecido')}</strong> · ${esc(p.slug)} <span class="mono">#${p.number}</span> → ${esc(p.base || '')}${p.revisadoEm && typeof cmdHa === 'function' ? ' · revisado ' + cmdHa(p.revisadoEm) : ''}${p.desatualizado ? ' · recebeu commit novo depois' : ''}</small></div>
+          <div class="vgalc-e">${t.etiquetas.map(e => `<span class="vgselo t-${e.tom}">${esc(e.tx)}</span>`).join('')}</div>
+        </div>
+        <ul class="vgalc-l">${t.linhas.map(l => `<li class="t-${l.tom}"><span>${esc(l.tx)}</span>${l.onde ? `<small class="mono">${esc(l.onde)}</small>` : ''}</li>`).join('')}${t.mais ? `<li class="mais">+ ${t.mais} ${t.mais === 1 ? 'outro' : 'outros'}</li>` : ''}</ul>
+        <div class="vgacts"><button type="button" class="btn sm primary" data-vgver="${escA(k)}">Ver a revisão</button><button type="button" class="btn sm quiet" data-vglink="${escA(p.url || '')}">abrir no GitHub ↗</button><span class="vgsp"></span><button type="button" class="btn sm" data-vglido="${escA(k)}" title="Tira este PR dos alertas. Se ele receber commit novo e a revisão achar problema de novo, o alerta volta.">Li — tirar o alerta</button></div>
+      </article>`; }).join('')}
+  </section>`;
+}
 function vgPrHtml(p) {
   const k = vgChave(p), s = vgSelo(p), c = vgConta(p.achados), aberto = !!VG.aberto[k], rod = VG.rodando[k], rev = !!rod;
   const cfg = (VG.cfg.repos || []).find(r => r.slug === p.slug) || {};
+  const M = p.mudancas || [], cb = p.cobertura, alerta = vgAlerta(p), lido = !alerta && vgProblema(p).tem && !!p.lidoSha && p.lidoSha === p.revisadoSha;
   const corpo = !aberto ? '' : `<div class="vgpr-b">
+      ${alerta ? `<p class="vgnota bad vgnota-a"><span>Este PR está em alerta: tem problema e você ainda não marcou como lido.</span><button type="button" class="btn sm" data-vglido="${escA(k)}">Li — tirar o alerta</button></p>` : lido ? `<p class="vgnota vgnota-a"><span>Você marcou esta revisão como lida${p.lidoEm && typeof cmdHa === 'function' ? ' ' + cmdHa(p.lidoEm) : ''}.</span><button type="button" class="btn sm quiet" data-vgnaolido="${escA(k)}">devolver o alerta</button></p>` : ''}
       ${p.desatualizado && c.total ? '<p class="vgnota">O PR recebeu commit novo depois desta revisão — os achados abaixo são do commit anterior.</p>' : ''}
       ${p.resumo ? `<div class="vgres">${mdToHtml(p.resumo)}</div>` : ''}
       ${p.estado === 'erro' ? `<p class="vgnota bad">${esc(p.erro || 'A revisão falhou.')}</p>` : ''}
-      ${c.total ? `<ul class="vgachs">${p.achados.map((a, i) => vgAchadoHtml(a, i, k)).join('')}</ul>` : (p.estado === 'pronto' ? '<p class="cmdhint">Ele não achou brecha, código ruim nem função mal usada no que este PR mudou.</p>' : '')}
+      ${M.length ? `<h3 class="vgsub">Mudanças de regra <small>${M.length} · o que mudou, o que o autor disse e se faz sentido</small></h3><ul class="vgachs">${M.map(vgMudancaHtml).join('')}</ul>` : ''}
+      ${c.total ? `${M.length ? '<h3 class="vgsub">Brechas e código</h3>' : ''}<ul class="vgachs">${p.achados.map((a, i) => vgAchadoHtml(a, i, k)).join('')}</ul>` : (p.estado === 'pronto' ? '<p class="cmdhint">Ele não achou brecha, código ruim nem função mal usada no que este PR mudou.</p>' : '')}
+      ${p.revisadoEm && p.estado !== 'erro' && p.contraprova !== undefined ? `<details class="vgdet vgcob"><summary>Como foi conferido: ${cb && cb.alterados ? 'leu ' + (cb.lidos || 0) + ' de ' + cb.alterados + ' arquivos' : 'cobertura não informada'} · ${p.contraprova === 'feita' ? 'contraprova feita' + ((p.descartados || []).length ? ', ' + p.descartados.length + (p.descartados.length === 1 ? ' suspeita descartada' : ' suspeitas descartadas') : '') : '<b>sem contraprova</b>'}</summary>
+        ${p.contraprova === 'feita' ? '' : '<p class="vgnota bad">A segunda passada (contraprova) não fechou — o que está aqui é só da primeira. Vale revisar de novo.</p>'}
+        ${cb && (cb.naoVistos || []).length ? `<p class="vgnota bad">Não viu: ${cb.naoVistos.map(esc).join('; ')}</p>` : ''}
+        ${cb && (cb.conferido || []).length ? `<span class="cmdhint">O que ele conferiu</span><ul class="vgcl">${cb.conferido.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${(p.descartados || []).length ? `<span class="cmdhint">Suspeitas que a contraprova derrubou</span><ul class="vgcl">${p.descartados.map(x => `<li><b>${esc(x.titulo)}</b>${x.motivo ? ' — ' + esc(x.motivo) : ''}</li>`).join('')}</ul>` : ''}
+      </details>` : (p.revisadoEm && p.estado === 'pronto' ? '<p class="cmdhint">Revisão feita antes do método novo (sem contraprova nem análise das mudanças de regra). "Revisar de novo" refaz com ele.</p>' : '')}
       ${p.revisadoEm ? `<p class="cmdhint">Revisado ${typeof cmdHa === 'function' ? cmdHa(p.revisadoEm) : ''} · commit ${esc(String(p.revisadoSha || '').slice(0, 9))} · ${p.rodou ? 'rodando provas' : 'só leitura'}${p.ms ? ' · ' + Math.round(p.ms / 1000) + ' s' : ''}${p.comentadoEm ? ' · comentado no PR' : ''}${vgAutoTx(p) ? ' · ' + esc(vgAutoTx(p)) + ' (automático)' : ''}</p>` : ''}
       ${p.autoErro ? `<p class="vgnota bad">O automático não conseguiu publicar no PR: ${esc(p.autoErro)}</p>` : ''}
       ${VG.rascunho[k] !== undefined ? `<div class="vgcom"><span class="cmdhint">Este é o texto que vai pro PR, em seu nome. Confira e edite antes de enviar.</span><textarea class="in" data-vgtexto="${escA(k)}" rows="10">${esc(VG.rascunho[k])}</textarea>
         <div class="vgacts"><button type="button" class="btn sm primary" data-vgenvia="${escA(k)}">Comentar no PR</button><button type="button" class="btn sm quiet" data-vgcancela="${escA(k)}">cancelar</button></div></div>`
       : `<div class="vgacts">
         ${rev ? `<button type="button" class="btn sm" data-vgpara1="${escA(k)}">parar esta revisão</button>` : `<button type="button" class="btn sm${p.estado === 'fila' || p.estado === 'erro' ? ' primary' : ''}" data-vgrevisa="${escA(k)}"${p.naVez ? ' disabled' : ''}>${p.naVez ? 'esperando uma vaga…' : p.revisadoEm ? 'Revisar de novo' : 'Revisar agora'}</button>`}
-        ${c.total ? `<button type="button" class="btn sm" data-vgcomenta="${escA(k)}">Comentar no PR…</button><button type="button" class="btn sm" data-vgtarefa="${escA(k)}">Criar tarefa pra corrigir</button><button type="button" class="btn sm" data-vgrel1="${escA(k)}">Gerar relatório</button><button type="button" class="btn sm quiet" data-vgcopia="${escA(k)}">copiar</button>` : ''}
+        ${c.total || M.some(m => m.avaliacao !== 'faz-sentido') ? `<button type="button" class="btn sm" data-vgcomenta="${escA(k)}">Comentar no PR…</button><button type="button" class="btn sm" data-vgtarefa="${escA(k)}">Criar tarefa pra corrigir</button><button type="button" class="btn sm" data-vgrel1="${escA(k)}">Gerar relatório</button><button type="button" class="btn sm quiet" data-vgcopia="${escA(k)}">copiar</button>` : ''}
         <button type="button" class="btn sm quiet" data-vglink="${escA(p.url || '')}">abrir no GitHub ↗</button>
       </div>`}
     </div>`;
-  return `<article class="vgpr${aberto ? ' open' : ''}${VG.sel[k] ? ' vgmarc' : ''}" data-vgk="${escA(k)}">
+  return `<article class="vgpr${aberto ? ' open' : ''}${VG.sel[k] ? ' vgmarc' : ''}${alerta ? ' vgalerta' : ''}" data-vgk="${escA(k)}">
     <div class="vgpr-l"><input type="checkbox" class="vgpr-c" data-vgsel="${escA(k)}"${VG.sel[k] ? ' checked' : ''} aria-label="marcar o PR #${p.number} de ${escA(p.slug)}">
     <button type="button" class="vgpr-h" data-vgabre="${escA(k)}" aria-expanded="${aberto}">
       <span class="vgnum mono">#${p.number}</span>
-      <span class="vgpr-t"><b>${esc(p.title || '')}</b><small>${esc(p.slug)} · ${esc(p.autor || '?')} → ${esc(p.base || '')}${cfg.rodar ? '' : ' · só leitura'}${vgAutoTx(p) ? ' · ' + esc(vgAutoTx(p)) : ''}</small></span>
+      <span class="vgpr-t"><b>${esc(p.title || '')}</b><small>${alerta ? '<span class="vgdot" title="em alerta — ainda não lido"></span>' : ''}<strong>${esc(p.autor || '?')}</strong> · ${esc(p.slug)} → ${esc(p.base || '')}${cfg.rodar ? '' : ' · só leitura'}${vgAutoTx(p) ? ' · ' + esc(vgAutoTx(p)) : ''}</small></span>
       <span class="vgselo t-${s.tom}">${rev ? '<span class="pltyping"><i></i><i></i><i></i></span> ' + esc(rod.agora || 'revisando…') : esc(p.naVez ? 'esperando uma vaga' : s.tx)}</span>
     </button></div>${corpo}</article>`;
 }
 function vgHtml() {
   if (!VG.carregado) return `<div class="vgpg"><p class="cmdhint">carregando…</p></div>`;
   if (VG.rel) return vgRelHtml();
+  if (VG.feitos && VG.feitos.aberto) return vgFeitosHtml();
   const R = VG.cfg.repos || [], falta = VG.sug.filter(s => !R.some(r => r.slug.toLowerCase() === s.toLowerCase())).slice(0, 8);
   const prs = vgVisiveis(), total = VG.prs.length, nSel = vgSelecionados().length, nRod = vgNRodando(), nEsp = VG.espera.length;
   const todosVis = prs.length > 0 && prs.every(p => VG.sel[vgChave(p)]), comRev = VG.prs.filter(p => p.revisadoEm || (p.achados || []).length).length;
   const feitos = vgFeitosHoje();
   return `<div class="vgpg">
     <header class="vgh">
-      <div><h1>Vigia de PRs</h1><p>Um agente confere os PRs abertos dos repositórios que você escolher e procura brecha de segurança, código mal escrito e função usada do jeito errado. Nada é comentado no GitHub sem o seu clique — a não ser nos repositórios em que você ligar "comentar" ou "aprovar sozinho".</p></div>
+      <div><h1>Vigia de PRs</h1><p>Um agente confere os PRs abertos dos repositórios que você escolher e procura brecha de segurança, código mal escrito e função usada do jeito errado — e diz, pra cada regra que o PR muda, como era, como ficou, o que o autor explicou e se faz sentido. Cada revisão passa por uma contraprova. Nada é comentado no GitHub sem o seu clique — a não ser nos repositórios em que você ligar "comentar" ou "aprovar sozinho".</p></div>
       <div class="vgh-a">
         <label class="vgtg" title="Desligado, ele só confere quando você clica"><input type="checkbox" id="vgLigado"${VG.cfg.ligado === false ? '' : ' checked'}> conferir sozinho a cada <select class="in" id="vgCada">${[5, 10, 15, 30, 60].map(m => `<option value="${m}"${+VG.cfg.cadaMin === m ? ' selected' : ''}>${m} min</option>`).join('')}</select></label>
+        <button type="button" class="btn sm quiet" id="vgFeitos" title="Os PRs que ele aprovou ou comentou sozinho, no modo automático">O que ele fez sozinho</button>
         ${nRod || nEsp ? `<button type="button" class="btn sm" id="vgPara">${(typeof IC !== 'undefined' && IC.stop) || ''} parar as revisões</button>` : ''}
         <button type="button" class="btn sm${nRod || nEsp ? '' : ' primary'}" id="vgAgora"${VG.varrendo ? ' disabled' : ''}>${VG.varrendo ? 'conferindo…' : 'Conferir agora'}</button>
       </div>
     </header>
     ${VG.msg ? `<p class="vgnota">${esc(VG.msg)}</p>` : ''}
     ${(VG.erros || []).map(e => `<p class="vgnota bad">${esc(e)}</p>`).join('')}
+    ${vgAlertasHtml()}
     <section class="vgsec"><h2>Repositórios <small>${R.length ? R.length + ' na lista' : ''}</small></h2>
       ${R.length ? R.map(vgRepoHtml).join('') : '<p class="cmdhint">Nenhum repositório ainda. Adicione o primeiro abaixo.</p>'}
       <form class="vgadd" id="vgAdd"><input class="in" id="vgNovo" placeholder="dono/repositório ou o endereço do GitHub" autocomplete="off" spellcheck="false" aria-label="repositório pra vigiar"><button class="btn sm" type="submit">adicionar</button></form>
@@ -403,7 +528,7 @@ function vgHtml() {
       ${total ? `<div class="vgbar">
         <label class="vgtg vgbar-t" title="Marcar todos os PRs que estão aparecendo"><input type="checkbox" id="vgTodos"${todosVis ? ' checked' : ''}${prs.length ? '' : ' disabled'}> todos</label>
         <input class="in vgbar-q" id="vgBusca" type="search" value="${escA(VG.busca)}" placeholder="pesquisar: número, título, autor, repositório, arquivo…" autocomplete="off" spellcheck="false" aria-label="pesquisar pull requests">
-        <select class="in vgbar-f" id="vgFiltro" aria-label="mostrar">${[['todos', 'todos'], ['achados', 'com achados'], ['graves', 'com achado grave'], ['espera', 'esperando revisão']].map(o => `<option value="${o[0]}"${VG.filtro === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>
+        <select class="in vgbar-f" id="vgFiltro" aria-label="mostrar">${[['todos', 'todos'], ['alertas', 'em alerta (não lidos)'], ['graves', 'com achado grave'], ['regras', 'com mudança de regra pra olhar'], ['auto', 'aprovados ou comentados pelo Vigia'], ['achados', 'com achados'], ['espera', 'esperando revisão']].map(o => `<option value="${o[0]}"${VG.filtro === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>
         <button type="button" class="btn sm${nSel ? ' primary' : ''}" id="vgRevMarc"${nSel ? '' : ' disabled'} title="Revisa os PRs marcados, até ${VG_VAGAS} ao mesmo tempo">Revisar marcados${nSel ? ' (' + nSel + ')' : ''}</button>
         <button type="button" class="btn sm" id="vgRelGera"${nSel || comRev ? '' : ' disabled'} title="Um documento com os problemas encontrados nos PRs marcados (ou em todos os já revisados, se nenhum estiver marcado)">Gerar relatório${nSel ? ' (' + nSel + ')' : ''}</button>
       </div>` : ''}
@@ -413,19 +538,22 @@ function vgHtml() {
   </div>`;
 }
 function vgPaint() {
+  vgSelinho(); /* o contador do menu vale com a aba fechada também */
   const pg = $id('vigiaPage'); if (!pg || !vgAtiva()) return;
   const h = vgHtml(); if (VG.html === h) return;
   const foco = document.activeElement, fid = foco && foco.id, fk = foco && foco.dataset && foco.dataset.vgtexto, val = foco && foco.value, pos = foco && foco.selectionStart, sc = pg.scrollTop;
   VG.html = h; pg.innerHTML = h; pg.scrollTop = sc;
   const volta = fk ? pg.querySelector('[data-vgtexto="' + CSS.escape(fk) + '"]') : (fid ? $id(fid) : null);
-  if (volta && (fid === 'vgNovo' || fid === 'vgBusca' || fk)) { if (val !== undefined && fid === 'vgNovo') volta.value = val; try { volta.focus({ preventScroll: true }); if (pos != null) volta.setSelectionRange(pos, pos); } catch (_) { } }
+  if (volta && (fid === 'vgNovo' || fid === 'vgBusca' || fid === 'vgFeitosQ' || fk)) { if (val !== undefined && fid === 'vgNovo') volta.value = val; try { volta.focus({ preventScroll: true }); if (pos != null) volta.setSelectionRange(pos, pos); } catch (_) { } }
 }
 function vgEscolhidos(k) { const p = VG.prs.find(x => vgChave(x) === k), m = VG.marcados[k]; return m || (p ? (p.achados || []).map((_, i) => i) : []); }
 
 async function vgClick(e) {
-  const b = e.target.closest('[data-vgabre],[data-vgrevisa],[data-vgpara1],[data-vgrel1],[data-vgcomenta],[data-vgenvia],[data-vgcancela],[data-vgtarefa],[data-vgcopia],[data-vglink],[data-vgtira],[data-vgsug],#vgAgora,#vgPara,#vgRevMarc,#vgRelGera,#vgRelVolta,#vgRelCopia,#vgRelSalva,#vgRelPasta');
+  const b = e.target.closest('[data-vgabre],[data-vgrevisa],[data-vgpara1],[data-vgrel1],[data-vgcomenta],[data-vgenvia],[data-vgcancela],[data-vgtarefa],[data-vgcopia],[data-vglink],[data-vgtira],[data-vgsug],[data-vgver],[data-vglido],[data-vgnaolido],#vgLidoTodos,#vgFeitos,#vgFeitosVolta,#vgAgora,#vgPara,#vgRevMarc,#vgRelGera,#vgRelVolta,#vgRelCopia,#vgRelSalva,#vgRelPasta');
   if (!b) return;
   const d = b.dataset;
+  if (b.id === 'vgFeitos') return vgFeitosAbrir();
+  if (b.id === 'vgFeitosVolta') { VG.feitos.aberto = false; return vgPaint(); }
   if (b.id === 'vgRevMarc') return vgRevisarMarcados();
   if (b.id === 'vgRelGera') return vgRelAbrir(null);
   if (b.id === 'vgRelVolta') { VG.rel = null; return vgPaint(); }
@@ -445,6 +573,9 @@ async function vgClick(e) {
     VG.cfg.repos.splice(+d.vgtira, 1); VG.espera = VG.espera.filter(x => !x.k.startsWith(r.slug + '#')); Object.keys(VG.sel).forEach(k => { if (k.startsWith(r.slug + '#')) delete VG.sel[k]; }); VG.prs = VG.prs.filter(p => p.slug !== r.slug); return vgSalva();
   }
   if (d.vgrevisa) return vgRevisarAgora(d.vgrevisa);
+  if (d.vgver) { VG.aberto[d.vgver] = true; if (!vgVisiveis().some(x => vgChave(x) === d.vgver)) { VG.busca = ''; VG.filtro = 'todos'; } vgPaint(); const el = document.querySelector('[data-vgk="' + CSS.escape(d.vgver) + '"]'); if (el) el.scrollIntoView(typeof scrollOpts === 'function' ? scrollOpts('start') : { block: 'start' }); return; }
+  if (d.vglido || d.vgnaolido) return vgLido([d.vglido || d.vgnaolido], !!d.vglido);
+  if (b.id === 'vgLidoTodos') { const A = vgAlertas(VG.prs); if (!(await askYes('Marcar os ' + A.length + ' PRs em alerta como lidos? Eles saem desta área; os achados continuam em cada PR.'))) return; return vgLido(A.map(vgChave), true); }
   const k = d.vgcomenta || d.vgenvia || d.vgcancela || d.vgtarefa || d.vgcopia, p = VG.prs.find(x => vgChave(x) === k); if (!p) return;
   const esc2 = vgEscolhidos(k);
   if (d.vgcancela) { delete VG.rascunho[k]; return vgPaint(); }
@@ -469,10 +600,27 @@ async function vgClick(e) {
     return vgPaint();
   }
 }
+/** "Li" / "devolver o alerta": grava no registro do PR (vale pro commit revisado) e atualiza a tela e o contador do menu. */
+async function vgLido(chaves, lido) {
+  for (const k of chaves) {
+    const p = vgPr(k); if (!p) continue;
+    try { const r = await invoke('vigia_lido', { slug: p.slug, number: p.number, lido }); const i = VG.prs.findIndex(x => vgChave(x) === k); if (i >= 0) VG.prs[i] = r; }
+    catch (e) { showErr(e, 'Não consegui ' + (lido ? 'tirar' : 'devolver') + ' o alerta'); break; }
+  }
+  if (lido && chaves.length === 1) toast('Alerta tirado. Se o PR mudar e der problema de novo, ele volta.', 'ok', { label: 'desfazer', fn: () => vgLido(chaves, false) });
+  vgPaint();
+}
+/** O contador de alertas no botão do Vigia no menu (visível de qualquer tela). */
+function vgSelinho() {
+  const c = $id('vigiaCnt'); if (!c) return;
+  const n = vgAlertas(VG.prs).length;
+  c.hidden = !n; c.textContent = n > 99 ? '99+' : String(n); c.title = n === 1 ? '1 PR com problema, ainda não lido' : n + ' PRs com problema, ainda não lidos';
+}
 function vgChange(e) {
   const t = e.target, d = t.dataset || {};
   if (t.id === 'vgLigado') { VG.cfg.ligado = t.checked; return vgSalva(); }
   if (t.id === 'vgFiltro') { VG.filtro = t.value; return vgPaint(); }
+  if (t.id === 'vgFeitosF') { VG.feitosF = t.value; return vgPaint(); }
   if (t.id === 'vgTodos') { vgVisiveis().forEach(p => { if (t.checked) VG.sel[vgChave(p)] = true; else delete VG.sel[vgChave(p)]; }); return vgPaint(); }
   if (d.vgsel) { if (t.checked) VG.sel[d.vgsel] = true; else delete VG.sel[d.vgsel]; return vgPaint(); }
   if (t.id === 'vgCada') { VG.cfg.cadaMin = +t.value || 10; return vgSalva(); }
@@ -504,7 +652,7 @@ function vgMount() {
   const pg = $id('vigiaPage'); if (!pg || VG.montado) return; VG.montado = true;
   pg.addEventListener('click', vgClick);
   pg.addEventListener('change', vgChange);
-  pg.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.vgtexto; if (k) VG.rascunho[k] = e.target.value; if (e.target.id === 'vgBusca') { VG.busca = e.target.value; vgPaint(); } });
+  pg.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.vgtexto; if (k) VG.rascunho[k] = e.target.value; if (e.target.id === 'vgFeitosQ') { VG.feitosQ = e.target.value; vgPaint(); } if (e.target.id === 'vgBusca') { VG.busca = e.target.value; vgPaint(); } });
   pg.addEventListener('submit', e => { if (e.target.id === 'vgAdd') { e.preventDefault(); const i = $id('vgNovo'), v = i.value; i.value = ''; vgAdicionar(v); } });
 }
 

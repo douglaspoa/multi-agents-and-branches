@@ -12,6 +12,8 @@ export TAURI_CONFIG='{"identifier":"dev.starfork.teste-comando","productName":"S
 ( cd "$W/app/src-tauri" && CARGO_TARGET_DIR="${E2E_TARGET:-$W/app/src-tauri/target-e2e}" cargo build --release --features e2e )
 APP="${E2E_TARGET:-$W/app/src-tauri/target-e2e}/release/cardume-app"
 printf '[user]\n\tname = Teste\n\temail = teste@example.invalid\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n' > "$E/home/.gitconfig"
+# um PR já revisado guardado no disco: o "li — tirar o alerta" do Vigia grava nele de verdade
+mkdir -p "$E/home/.constellation/vigia/prs/minha-org__loja-api"; echo '{"slug":"minha-org/loja-api","number":31,"title":"Relatórios por cliente e webhook","autor":"ana","base":"main","headSha":"abcdef1234567","revisadoSha":"abcdef1234567","estado":"pronto","achados":[{"gravidade":"critica","tipo":"seguranca","titulo":"Injeção de comando"}]}' > "$E/home/.constellation/vigia/prs/minha-org__loja-api/31.json"
 echo '{"costCap":50}' > "$E/home/.constellation/settings.json"; echo '{}' > "$E/home/.claude.json"
 cp "$HC/fake-claude.mjs" "$E/fake-claude.mjs"; chmod +x "$E/fake-claude.mjs"
 export HOME="$E/home" CARDUME_CLAUDE="$E/fake-claude.mjs" CARDUME_NOTIFY=0 STUB_LOG="$E/stub.log" STARFORK_BOOT_SECS=5

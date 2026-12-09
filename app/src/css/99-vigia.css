@@ -74,3 +74,51 @@
 .vgrel-d table{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}
 .vgrel-d td,.vgrel-d th{border:1px solid var(--border);padding:5px 9px;text-align:left}
 @media (max-width:720px){ .vgpg{padding:18px 16px 50px} .vgselo{max-width:38%} .vgrel-d{padding:16px} }
+
+/* alertas: os PRs com problema que a pessoa ainda não leu — no topo, com o autor em destaque */
+.vgal h2 .btn{margin-left:auto;text-transform:none;letter-spacing:0}
+.vgalc{border:1px solid var(--border);border-left:3px solid var(--warn);border-radius:var(--r);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.vgalc.t-bad{border-left-color:var(--st-err)}
+.vgalc-h{display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-width:0}
+.vgav{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);border:1px solid var(--border-strong);font:700 var(--fs-xs)/1 var(--ui);color:var(--text)}
+.vgalc-t{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px}
+.vgalc-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.vgalc-t small{color:var(--muted);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vgalc-t small strong,.vgpr-t small strong{color:var(--text);font-weight:600}
+.vgalc-e{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.vgalc-e .vgselo{max-width:none}
+.vgalc-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.vgalc-l li{display:flex;gap:10px;align-items:baseline;justify-content:space-between;padding-left:12px;position:relative;min-width:0;font-size:var(--fs-sm)}
+.vgalc-l li::before{content:"";position:absolute;left:0;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.vgalc-l li.t-bad::before{background:var(--st-err)}
+.vgalc-l li.mais{color:var(--muted)}.vgalc-l li.mais::before{display:none}
+.vgalc-l li span{min-width:0;overflow-wrap:anywhere}
+.vgalc-l li small{flex:none;color:var(--muted);font-size:var(--fs-xs);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vgsp{flex:1}
+.vgdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--st-err);margin-right:6px;vertical-align:middle}
+.vgpr.vgalerta{border-left:3px solid var(--st-err)}
+.vgnota-a{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px}
+/* mudanças de regra: antes → depois, o que o autor disse, e o julgamento */
+.vgsub{margin:6px 0 0;font-size:var(--fs-sm);font-weight:600;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.vgsub small{font-weight:400;color:var(--muted);font-size:var(--fs-xs)}
+.vgmud{border:1px solid var(--border);border-left:3px solid var(--muted);border-radius:var(--r-sm);padding:10px 12px;display:flex;flex-direction:column;gap:7px;min-width:0}
+.vgmud.a-arriscada{border-left-color:var(--st-err)}.vgmud.a-sem-justificativa{border-left-color:var(--warn)}.vgmud.a-faz-sentido{border-left-color:var(--ok)}
+.vgmud.a-arriscada .vgg{color:var(--st-err);border-color:color-mix(in srgb,var(--st-err) 45%,transparent)}
+.vgmud.a-sem-justificativa .vgg{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.vgmud.a-faz-sentido .vgg{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.vgad{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.vgad span{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:2px;padding:6px 10px;border-radius:var(--r-xs);background:var(--bg);border:1px solid var(--border);overflow-wrap:anywhere;font-size:var(--fs-sm)}
+.vgad small{color:var(--muted);font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.06em}
+.vgad i{align-self:center;color:var(--muted);font-style:normal}
+.vgcob{display:flex;flex-direction:column;gap:8px}
+.vgcob[open]{gap:8px}.vgcob>*{margin-top:8px}.vgcob>summary{margin-top:0}
+.vgcl{margin:0;padding-left:18px;color:var(--text-2);font-size:var(--fs-sm);line-height:1.5}
+/* o que ele fez sozinho: histórico de aprovações e comentários automáticos */
+.vgft-w{overflow-x:auto;border:1px solid var(--border);border-radius:var(--r);background:var(--surface)}
+.vgft{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.vgft th{text-align:left;font-weight:600;color:var(--text-3);font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.06em;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+.vgft td{padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:top;min-width:0}
+.vgft tr:last-child td{border-bottom:0}
+.vgft td.nw{white-space:nowrap;color:var(--text-2)}
+.vgft td b{display:block;font-weight:600}
+.vgft td small{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:2px}
