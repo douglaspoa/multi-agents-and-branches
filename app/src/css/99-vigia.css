@@ -1,0 +1,59 @@
+/* Starfork — Vigia de PRs (09/12): repositórios vigiados, PRs abertos e os achados de cada um */
+.vgpg{max-width:980px;width:100%;margin:0 auto;padding:26px 28px 60px;display:flex;flex-direction:column;gap:22px;min-width:0}
+.vgh{display:flex;gap:20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.vgh h1{margin:0 0 6px;font-size:22px;letter-spacing:-.01em}
+.vgh p{margin:0;color:var(--text-2);max-width:62ch;line-height:1.5}
+.vgh-a{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.vgtg{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--text-2);white-space:nowrap;cursor:pointer}
+.vgtg .in{height:28px;padding:0 6px;font-size:var(--fs-sm);width:auto}
+.vgsec{display:flex;flex-direction:column;gap:10px;min-width:0}
+.vgsec h2{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:600;display:flex;gap:10px;align-items:baseline}
+.vgsec h2 small{text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted)}
+.vgnota{margin:0;padding:8px 12px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface);color:var(--text-2);font-size:var(--fs-sm)}
+.vgnota.bad{border-color:color-mix(in srgb,var(--st-err) 45%,transparent);color:var(--text)}
+
+.vgrepo{display:flex;align-items:center;gap:14px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);flex-wrap:wrap}
+.vgrepo.off{opacity:.6}
+.vgrepo-n{flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px}
+.vgrepo-n small{color:var(--muted);font-size:var(--fs-xs)}
+.vgadd{display:flex;gap:8px}
+.vgadd .in{flex:1;min-width:0}
+.vgsug{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+
+.vgpr{border:1px solid var(--border);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.vgpr.open{border-color:var(--border-strong)}
+.vgpr-h{width:100%;display:flex;align-items:center;gap:12px;padding:11px 14px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.vgpr-h:hover{background:var(--accent-soft)}
+.vgnum{color:var(--muted);flex:none}
+.vgpr-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.vgpr-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.vgpr-t small{color:var(--muted);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vgselo{flex:none;font-size:var(--fs-xs);padding:3px 9px;border-radius:var(--r-pill);border:1px solid var(--border);color:var(--text-2);max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vgselo.t-ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.vgselo.t-bad{color:var(--st-err);border-color:color-mix(in srgb,var(--st-err) 45%,transparent)}
+.vgselo.t-warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.vgselo.t-run{color:var(--accent);border-color:var(--accent-line)}
+.vgselo.t-mute{color:var(--muted)}
+.vgpr-b{padding:4px 14px 14px;display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--border)}
+.vgres{color:var(--text-2);line-height:1.5;padding-top:10px}
+.vgres p{margin:0}
+.vgachs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.vgach{border:1px solid var(--border);border-left:3px solid var(--muted);border-radius:var(--r-sm);padding:10px 12px;display:flex;flex-direction:column;gap:7px;min-width:0}
+.vgach.g-critica,.vgach.g-alta{border-left-color:var(--st-err)}
+.vgach.g-media{border-left-color:var(--warn)}
+.vgach-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vgach-h b{flex:1;min-width:160px}
+.vgg,.vgt,.vgprova{font-size:var(--fs-xs);padding:1px 7px;border-radius:var(--r-pill);border:1px solid var(--border);color:var(--text-2);white-space:nowrap}
+.vgach.g-critica .vgg,.vgach.g-alta .vgg{color:var(--st-err);border-color:color-mix(in srgb,var(--st-err) 45%,transparent)}
+.vgach.g-media .vgg{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.vgprova.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.vgarq{color:var(--muted);font-size:var(--fs-xs);overflow-wrap:anywhere}
+.vgtx,.vgfix{line-height:1.5;overflow-wrap:anywhere;min-width:0}
+.vgtx p,.vgfix p{margin:0 0 6px}
+.vgtx pre,.vgfix pre,.vgdet pre{margin:6px 0 0;padding:8px 10px;border-radius:var(--r-xs);background:var(--bg);border:1px solid var(--border);overflow-x:auto;font-size:var(--fs-xs);white-space:pre-wrap;overflow-wrap:anywhere}
+.vgfix{display:flex;flex-direction:column;gap:3px}
+.vgdet summary{cursor:pointer;color:var(--text-2);font-size:var(--fs-sm)}
+.vgacts{display:flex;gap:8px;flex-wrap:wrap}
+.vgcom{display:flex;flex-direction:column;gap:8px}
+.vgcom textarea{width:100%;font-family:var(--mono);font-size:var(--fs-xs);line-height:1.5;resize:vertical}
+@media (max-width:720px){ .vgpg{padding:18px 16px 50px} .vgselo{max-width:38%} }
