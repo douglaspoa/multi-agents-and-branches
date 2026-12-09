@@ -1,7 +1,7 @@
 // node --test src/args.test.ts  (npm test)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { BOOL_FLAGS, TEXT_FLAGS, parseArgs } from "./util/args.ts";
 
 test("mensagem do chat que começa com '--' chega inteira ao agente (antes: virava 'true')", () => {
@@ -39,7 +39,9 @@ test("flags booleanas continuam booleanas", () => {
 });
 
 test("toda flag COM VALOR que o app (lib.rs) manda pro motor é tratada como texto", () => {
-  const rs = readFileSync(new URL("../app/src-tauri/src/lib.rs", import.meta.url), "utf8");
+  // o lado Rust do app deixou de ser um arquivo só (09/12): as flags podem estar em qualquer módulo
+  const dirRs = new URL("../app/src-tauri/src/", import.meta.url);
+  const rs = readdirSync(dirRs).filter((f) => f.endsWith(".rs")).map((f) => readFileSync(new URL(f, dirRs), "utf8")).join("\n");
   const valued = new Set<string>();
   // push_opt(&mut args, "--x", …) e os laços `for (flag, xs) in [("--cover", …)]`
   for (const m of rs.matchAll(/push_opt\(&mut args, "--([a-z-]+)"/g)) valued.add(m[1]);

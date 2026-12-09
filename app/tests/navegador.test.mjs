@@ -1,6 +1,7 @@
 // Prévia + modo design (spec-navegador-design): HTML da aba, montador da mensagem pro agente, criação do anexo do print
 // (pedido ao Rust + anexo na mensagem) e a fiação (modo no workspace, aba fechada/fim da tarefa derrubam o proxy).
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -176,7 +177,7 @@ test('fiação: modo Prévia no workspace, bolha resumida, ganchos de aba/refres
   assert.match(core, /nvSweep\(snap\)/);
   assert.ok(html.indexOf('js/57-navegador.js') > html.indexOf('js/56-piloto.js'));
   assert.match(html, /css\/91-navegador\.css/);
-  const lib = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const lib = rustDoApp();
   for (const c of ['browser_open', 'browser_close', 'browser_snapshot']) assert.match(lib, new RegExp(`\\n\\s+${c}[,\\n]`), c + ' registrado');
   assert.match(lib, /#\[tauri::command\(async\)\]\nfn browser_open/); assert.match(lib, /#\[tauri::command\]\nasync fn browser_snapshot/);
   assert.match(lib, /navegador::kill_all\(\)/);

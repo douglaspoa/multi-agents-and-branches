@@ -3,6 +3,7 @@
 // "concluída hoje" pela data de CONCLUSÃO, fila visível), as rotas das telas antigas pros lugares novos, o avatar,
 // a página Projeto, a migração de preferências e os ganchos nos arquivos de sempre. `node --test app/tests/redesign-f4-g1.test.mjs`
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -77,7 +78,7 @@ test('Central (inventário 01): cancelada vai pra Concluídas; "concluída hoje"
   assert.match(qf, /ts=taskEncerrada\(t\)\?taskDoneTs\(t\):taskTs\(t\); \/\/ concluída: pela data de conclusão/, 'filtro de período idem');
   assert.match(read('js/23-kanban-artefatos-editor.js'), /\['fila','Na fila'\]/, 'Kanban com a coluna da fila');
   // o Rust manda a data de conclusão (último evento) no snapshot e na lista de todos os projetos
-  const rs = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const rs = rustDoApp();
   assert.equal((rs.match(/finished_at_sql\(task_has_col\(&conn, "closed_at"\)\)/g) || []).length, 2, 'snapshot e lista de todos os projetos');
   assert.match(rs, /if f\.as_deref\(\) == Some\("closed"\) \{ task_mark_closed\(&conn, &task_id, true, now_ms\(\)\); \}/, 'encerrar à mão grava a data (teste Rust: finished_at_tests)');
   assert.equal((rs.match(/finished_at: r\.get::<_, Option<i64>>\((17|9)\)\.unwrap_or\(None\)\.unwrap_or\(0\)/g) || []).length, 2);

@@ -1,5 +1,6 @@
 // R8 (planner · formulário · dividir): lógica pura recortada dos arquivos reais pelo nome e montada com new Function.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -76,7 +77,7 @@ test('dividir: erro do orquestrador nunca mostra o JSON cru', () => {
 });
 
 test('dividir: o prazo do front é o mesmo do Rust', () => {
-  const rs = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const rs = rustDoApp();
   const r = rs.match(/const ORQ_PLAN_SECS: u64 = (\d+);/), j = orqSrc.match(/const ORQ_PLAN_SECS=(\d+);/);
   assert.ok(r && j); assert.equal(r[1], j[1]);
   assert.match(rs, /output_stoppable_keyed\(cmd, ORQ_PLAN_SECS/);

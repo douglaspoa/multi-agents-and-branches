@@ -3,6 +3,7 @@
 // a linha "Conselheiro" da folha (só com o Claude, par recusado desligado com o motivo), o payload do new_task
 // (escolha da tela ou o padrão; DeepSeek/Codex = 'off') e onde aparece (faixa da tarefa, Entrega, doca do terminal).
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -79,7 +80,7 @@ test('ligações: pílula da Nova demanda/Formulário/Ajustes com conselheiro; p
   assert.match(aj, /advisor:isDefault/, 'Ajustes › Motores e chaves: o padrão');
   assert.match(aj, /aiSaveDefaults\(v\.engine, v\.model\|\|'', v\.advisor\)/);
   assert.match(trk, /payload=aiAdvisorFill\(payload\)/);
-  const rs = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const rs = rustDoApp();
   assert.match(rs, /advisor: Option<String>,\n[^\n]*\n    org_policy: Option<serde_json::Value>,\n\) -> Result<String, String> \{/);
   assert.match(rs, /if let Some\(a\) = advisor_flag\(advisor\.as_deref\(\)\) \{ args\.push\("--advisor"/);
   assert.match(read('js/60-terminal-layout.js'), /advLabel\(t\)/, 'faixa da tarefa');

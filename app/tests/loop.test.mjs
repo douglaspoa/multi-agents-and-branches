@@ -1,6 +1,7 @@
 // DETECTOR DE LOOP na tela (70-loop + 00-util + 22 + 60-ciclo + 10-core + 64 + Ajustes). COMPORTAMENTO das funções puras
 // recortadas por marcador + a fiação conferida no código. Nenhuma IA, nenhum DOM. `node --test app/tests/loop.test.mjs`
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -105,7 +106,7 @@ test('motor e app: hooks registrados, aviso fora do spec, parar/interromper zera
   const src = readFileSync(new URL('../../src/terminal.ts', import.meta.url), 'utf8');
   assert.match(src, /CLAUDE_HOOK_EVENTS = \[[^\]]*"PostToolUseFailure"/);
   assert.match(src, /loopReset\(store, taskId, \{ quick: true \}\)[\s\S]*loopTurnEnd\(store, taskId, \{ quick: true \}\)[\s\S]*loopTrack\(store, taskId, attemptFromHook\(event, p\), \{ quick: true \}\)/, 'hook: caminho rápido');
-  const rs = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const rs = rustDoApp();
   assert.doesNotMatch(cut(rs, 'fn task_front_spec(', '\n}\n'), /"loop"/, 'o aviso NÃO vem do spec');
   assert.match(rs, /let w = loop_warns\(&conn\);/);
   assert.match(cut(rs, 'fn stop_task(', '\n}\n'), /if keep_loop != Some\(true\) \{ loop_clear_db\(&state, &task_id\); \}/);

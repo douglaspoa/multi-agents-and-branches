@@ -1,6 +1,7 @@
 // Provas no PR (app): assinatura das provas, quando sincronizar, a pergunta do repositório público e a fiação
 // (abrir PR pergunta antes do corpo; relatório leva os links; aba PR sincroniza só quando muda; comandos async).
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -64,7 +65,7 @@ test('fiação: askYes (nunca confirm), abrir PR anexa ANTES do corpo, relatóri
 });
 
 test('Rust: os 3 comandos são async (rede/git fora da thread da janela) e registrados', () => {
-  const rs = rd('../src-tauri/src/lib.rs');
+  const rs = rustDoApp();
   for (const f of ['pr_attach_proofs', 'pr_update_report', 'provas_setting']) {
     assert.match(rs, new RegExp(`#\\[tauri::command\\(async\\)\\]\\nfn ${f}\\(`), f + ' async');
     assert.match(rs, new RegExp(`\\n\\s+${f},\\n`), f + ' no generate_handler');
@@ -142,5 +143,5 @@ test('mesmas regras dos dois lados: extensões de mídia (app) ≡ proofKind (mo
   assert.equal(media, 'png|jpe?g|gif|webp|mp4|mov');
   assert.match(motor, /\/\\\.\(mp4\|mov\)\$\/\.test\(n\)\) return "video"/);
   assert.match(motor, /PROVAS_SETTING_KEY = "starfork\.provasNoPr"/);
-  assert.match(readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8'), /const PROVAS_SETTING_KEY: &str = "starfork\.provasNoPr";/);
+  assert.match(rustDoApp(), /const PROVAS_SETTING_KEY: &str = "starfork\.provasNoPr";/);
 });

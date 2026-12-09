@@ -1,5 +1,6 @@
 // Novo projeto → "dono": donos de TODAS as contas do gh, agrupados por conta, e relidos a cada abertura.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -77,7 +78,7 @@ test('a tela usa o carregador: relê ao abrir e manda a conta junto do dono', ()
 });
 
 test('GH_TOKEN herdado não trava a troca de conta (29/10)', () => {
-  const rs = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const rs = rustDoApp();
   const run = rs.slice(rs.indexOf('pub fn run() {'), rs.indexOf('pub fn run() {') + 3000);
   assert.match(run, /for k in \["GH_TOKEN", "GITHUB_TOKEN"\][\s\S]*std::env::remove_var\(k\)/, 'o app limpa o GH_TOKEN herdado ao iniciar');
   const sw = rs.slice(rs.indexOf('fn gh_switch_account'), rs.indexOf('fn gh_switch_account') + 600);

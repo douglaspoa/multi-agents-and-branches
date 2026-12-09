@@ -2,6 +2,7 @@
 // Núcleo puro de 71-revisao-alteracao.js ≡ src/revisao-alteracao.ts (tests/fixtures/revisao-alteracao-golden/), o painel
 // (nunca modal), a etapa extra na faixa (60-ciclo) e a FONTE ÚNICA: toda superfície abre a mesma caixa (rqOpen).
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -117,7 +118,7 @@ test('ações: pedir alteração vai por fwSendText (talk_task / terminal vivo);
   assert.match(src, /u\.team && !await askYes\(/, 'time inteiro confirma o custo antes');
   assert.match(src, /invoke\('extra_stage',\{ taskId:t\.id, agent:ag\.id/);
   assert.match(src, /rqCapGate\(taskCost\(t\.id\)\.usd, budgetOf\(t\)\)/, 'teto conferido antes de chamar');
-  const lib = rd('../src-tauri/src/lib.rs');
+  const lib = rustDoApp();
   assert.match(lib, /fn extra_stage\(state: State<AppState>, task_id: String, agent: String, note: Option<String>\)/);
   assert.match(lib, /term::route\(&state, &task_id, "stage", &n, false, Some\(&a\)\)/, 'terminal vivo: a instrução vai pra mesma sessão');
   assert.match(lib, /"etapa", &task_id, &a/);

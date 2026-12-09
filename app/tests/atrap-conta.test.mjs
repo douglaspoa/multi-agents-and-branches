@@ -1,6 +1,7 @@
 // MESA DE BUGS 2 · CONTA E ACESSO — itens que ATRAPALHAM (04–13) e cosméticos (14–19).
 // Funções puras recortadas por marcador + `new Function`, e ganchos lidos no código. `node --test app/tests/atrap-conta.test.mjs`
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -8,7 +9,7 @@ const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const cut = (src, from, to) => { const a = src.indexOf(from); const b = src.indexOf(to, a + from.length); assert.ok(a >= 0 && b > a, 'trecho não encontrado: ' + from); return src.slice(a, b); };
 const aj = read('src/js/67-ajustes.js'), cloud = read('src/js/40-nuvem-conta.js'), onb = read('src/js/44-onboarding.js');
 const i18n = read('src/js/39-i18n-auth.js'), suaia = read('src/js/30-sua-ia.js'), amb = read('src/js/11-ambiente-updater.js'), picker = read('src/js/29-ia-picker.js');
-const lib = read('src-tauri/src/lib.rs'), once = read('src-tauri/src/ai_once.rs'), ideia = read('src-tauri/src/ideia.rs');
+const lib = rustDoApp(), once = read('src-tauri/src/ai_once.rs'), ideia = read('src-tauri/src/ideia.rs');
 const noComments = (s) => s.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
 
 const P = new Function(cut(aj, '// @atrap-conta-puro-inicio', '// @atrap-conta-puro-fim') + '\nreturn { ppPcList, ppPcItems, ppAutoOk, ajOrgFormErr, ajInvRow, ajOtherOrgMsg };')();

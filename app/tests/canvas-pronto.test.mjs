@@ -2,6 +2,7 @@
 // do painel responsivo ao PRÓPRIO painel, sem tooltip nativo preso, número da tarefa integrada pelo PR, e a Prévia
 // que nunca fica branca (pasta da tarefa removida / servidor parado). `node --test app/tests/canvas-pronto.test.mjs`
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -73,7 +74,7 @@ test('número da tarefa integrada: PR mergeado manda (o diff local contava o ava
   assert.equal(D(local, { exists: true, state: 'OPEN', additions: 1, deletions: 1, changedFiles: 1 }), local, 'PR aberto: commits locais podem estar à frente — fica o diff');
   assert.equal(D(local, null), local);
   assert.equal(D(local, { exists: true, state: 'MERGED', changedFiles: 0 }), local, 'resposta sem arquivos não zera');
-  const lib = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const lib = rustDoApp();
   assert.match(lib, /createdAt,additions,deletions,changedFiles"/, 'gh pr view traz o tamanho');
   assert.match(lib, /diffstat_from_pr\(&conn, &task_id, &v\);/, 'PR mergeado grava o tamanho na fonte única (diffstat)');
   assert.match(read('js/27-entregas.js'), /done && t\.prUrl && prCache\[t\.id\]===undefined/, 'a Entrega de uma integrada busca o PR');
@@ -116,7 +117,7 @@ test('Prévia: a saúde é checada ANTES de montar o iframe; "main" liga o proje
   assert.ok(go.indexOf("invokeQuiet('preview_health'") >= 0 && go.indexOf("invokeQuiet('preview_health'") < go.indexOf("invoke('browser_open'"), 'saúde antes do proxy/iframe');
   assert.match(amb, /invoke\('env_up',\{ taskId, main:s\.main \}\)/);
   assert.match(cut(amb, 'function envSweep(', '\n}\n'), /if\(s\.main\) continue;/);
-  const lib = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const lib = rustDoApp();
   assert.match(lib, /preview_health,\n/, 'comando registrado');
   assert.match(lib, /orfaos::kill_in_dir\(wt\);\n\s*let _ = Command::new\("git"\)\.arg\("-C"\)\.arg\(repo\)\.args\(\["worktree", "remove"/, 'quem roda na worktree morre antes de ela sair');
   assert.match(lib, /std::thread::spawn\(move \|\| orfaos::sweep_boot\(projs\)\);/, 'varredura de órfãos no boot (só dos projetos deste app)');

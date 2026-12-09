@@ -4,6 +4,7 @@
 //    e sem HTML ativo; 2) o estilo das respostas (Normal × Curto e direto) é uma preferência com chip no chat e em Ajustes,
 //    que o Rust põe no prompt SÓ dos chats de conversa. `node --test app/tests/chat-formatado.test.mjs`
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -148,7 +149,7 @@ test('seletor discreto no chat da Nova demanda e nos chats de conversa; e em Aju
 });
 
 test('prompt: o estilo entra nos 4 chats de CONVERSA e não no agente que codifica', () => {
-  const rs = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const rs = rustDoApp();
   const es = readFileSync(new URL('../src-tauri/src/estilo.rs', import.meta.url), 'utf8');
   assert.match(rs, /fn planner_sys\(repo: &Path, prompt: &str\) -> String \{ estilo::with_style\(/, 'Nova demanda');
   assert.match(rs, /fn project_chat_sys\(repo: &Path, prompt: &str\) -> String \{ estilo::with_style\(/, 'chat do projeto');

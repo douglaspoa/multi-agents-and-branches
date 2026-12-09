@@ -2,6 +2,7 @@
 // `node --test app/tests/quem.test.mjs` — (1) a tela grava SEMPRE a pessoa logada nesta máquina (personMeName → quem_set),
 // rodando o 08-pessoas.js de verdade num vm com a nuvem de mentira; (2) nenhum nome próprio fixo no que vai pra IA.
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
@@ -90,7 +91,7 @@ test('nada de nome próprio FIXO no que vai pra IA (prompts do Rust, do motor e 
   }
   assert.deepEqual(bad, [], 'nome do dono fixo em código que monta prompt');
   // e o planner pergunta pra "a pessoa", com o nome vindo de quem.rs
-  const lib = read('app/src-tauri/src/lib.rs');
+  const lib = rustDoApp();
   assert.match(lib, /const PLANNER_SYS: &str = "[^\n]*conversando com a pessoa que está usando o Starfork/);
   assert.match(read('app/src-tauri/src/memoria.rs'), /let sys = crate::quem::with_speaker\(sys\);/);
 });

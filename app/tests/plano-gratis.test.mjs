@@ -3,6 +3,7 @@
 // os ganchos no código (gate de login, ticks da nuvem, CTAs fora do plano/prova/portão).
 // `node --test app/tests/plano-gratis.test.mjs`
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -100,7 +101,7 @@ test('updater: canal pela sessão; sem sessão = GitHub Releases público; lates
   assert.equal(E.updPubParse('{"buildMs":"abc"}'), null);
   assert.deepEqual(E.updPubParse('{"buildMs":1760000000000,"version":"16/10","file":"Starfork-portable.zip"}'), { buildMs: 1760000000000, version: '16/10', file: 'Starfork-portable.zip' });
   // ganchos: o Rust busca a URL FIXA (nada do front) e segue o redirect; o front usa o mesmo apply_update
-  const rs = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const rs = rustDoApp();
   assert.match(rs, /const UPD_PUB_MANIFEST: &str = "https:\/\/github\.com\/douglaspoa\/multi-agents-and-branches\/releases\/latest\/download\/latest\.json";/);
   assert.match(cut(rs, 'fn update_manifest_public() -> String {', '\n}'), /"-fsSL"/);
   assert.match(rs, /apply_update,\n\s+update_manifest_public,/, 'registrado no invoke_handler');

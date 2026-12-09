@@ -1,5 +1,6 @@
 // Ajustes › Docker e memória (05/11): quanto cada projeto ocupa no Docker e "parar" por projeto
 import { test } from 'node:test';
+import { rustDoApp } from './_rust-do-app.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
@@ -15,7 +16,7 @@ test('seção registrada, pede confirmação antes de parar e chama o comando', 
   assert.match(JS, /docker:ajRenderDocker/);
   assert.match(JS, /await askYes\(`Parar \$\{p\.name\}/);
   assert.match(JS, /invoke\('docker_stop_project', \{ name:p\.name \}\)/);
-  const lib = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const lib = rustDoApp();
   assert.match(lib, /docker_mem::docker_usage,/); assert.match(lib, /docker_mem::docker_stop_project,/);
 });
 test('Supabase local do repo sem analytics', () => {
