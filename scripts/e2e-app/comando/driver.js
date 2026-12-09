@@ -265,7 +265,7 @@ try{
   // menu do "/": fecha ao apagar
   { const q=document.getElementById('cmdQ'), b=document.getElementById('cmdAc'); q.value='/'; q.setSelectionRange(1,1); q.dispatchEvent(new Event('input')); const aberto=getComputedStyle(b).display!=='none'; q.value=''; q.dispatchEvent(new Event('input'));
     await ok('menu do "/" abre e fecha', aberto && getComputedStyle(b).display==='none'); }
-  await ok('sem barra de destino nem painel lateral', !document.getElementById('cmdAlvo') && (document.getElementById('cmdSide')||{ hidden:true }).hidden!==false);
+  await ok('sem barra de destino; o lado direito é das pendências (ou some quando a pessoa recolhe)', !document.getElementById('cmdAlvo') && (lsGet('cmdpainel')==='fechado' ? (document.getElementById('cmdSide')||{ hidden:true }).hidden!==false : !!document.querySelector('#cmdSide .pdpn')));
   // referência de tarefa sem código é DELA: a lista reordenar não muda quem é o "T7" (antes era a posição)
   { const antes=cmdRefs().map(r=>r.id+'='+r.ref).sort().join(','); state.tasks.reverse(); const depois=cmdRefs().map(r=>r.id+'='+r.ref).sort().join(','); state.tasks.reverse();
     await ok('referência de tarefa não muda quando a lista reordena', antes===depois && new Set(cmdRefs().map(r=>r.ref)).size===cmdRefs().length, cmdRefs().slice(0,3).map(r=>r.id+'='+r.ref).join(' ')); }
@@ -350,6 +350,70 @@ try{
     pg.querySelector('[data-vgtarefa]').click(); await until(()=>document.getElementById('cmdQ') && /Vigia achou no PR #31/.test(document.getElementById('cmdQ').value), 6000);
     const q=document.getElementById('cmdQ'); await ok('vigia: "Criar tarefa pra corrigir" leva o pedido pronto pro Comando', /no projeto loja-api/.test(q.value) && /Injeção de comando/.test(q.value), q.value.slice(0,120)); q.value='';
     VG.cfg.repos=[]; await vgSalva(); VG.prs=[]; }
+  /* ═══ PENDÊNCIAS DA PESSOA (09/12): anotar pelo painel e pelo agente, ligar tarefas (por número, por texto, "essa tarefa"), concluir, aviso de pronta */
+  { openTab('comando'); await until(()=>document.getElementById('cmdQ'), 15000); lsSet('cmdpainel','aberto'); await pdCarrega(); PD.itens=[]; await pdGrava(); CMD.sideHtml=null; cmdPaint(true); await sleep(300);
+    const side=document.getElementById('cmdSide'), R9=cmdRefs(), c=(i)=>R9[i].code||R9[i].ref;
+    await ok('pendências: o painel fica ao lado da conversa e a caixa de escrever é um bloco só', !!side.querySelector('.pdpn') && /Nada anotado/.test(side.textContent) && !!document.querySelector('#cmdForm.cmdbox #cmdPend') && !!document.querySelector('#cmdForm .cmdbox-row #cmdSend'), side.textContent.replace(/\s+/g,' ').slice(0,80));
+    document.getElementById('pdNova').value='Responder o questionário de segurança do cliente'; side.querySelector('[data-pdform]').requestSubmit(); await sleep(300);
+    await ok('pendências: anotar pelo painel cria a pendência e guarda no disco', pdLista().length===1 && (await invoke('pendencias_ler')).length===1 && /questionário de segurança/.test(side.textContent));
+    /* pelo agente: anotar já ligando tarefas */
+    const r1=await cmdAgFerramenta({ tool:'agir', args:{ acao:'anotar_pendencia', texto:'Fechar o filtro de datas com o time de produto', tarefas:[c(2)] } });
+    await ok('pendências: o agente anota e já liga a tarefa citada', /Anotei a pendência/.test(r1) && pdLista()[0].tarefas.length===1 && pdLista()[0].tarefas[0].id===R9[2].id, r1.slice(0,140));
+    /* "liga a tarefa X à pendência Y": pelo NÚMERO, por pedaço do texto, várias de uma vez, e "essa tarefa" (a em foco) */
+    const r2=await cmdAgFerramenta({ tool:'agir', args:{ acao:'ligar_pendencia', alvo:'1', tarefas:[c(3)] } });
+    await ok('pendências: "liga a tarefa à pendência 1" (pelo número)', /Liguei/.test(r2) && pdLista()[0].tarefas.length===2, r2.slice(0,120));
+    const r3=await cmdAgFerramenta({ tool:'agir', args:{ acao:'ligar_pendencia', alvo:'questionário de segurança', tarefas:[c(4), c(5)] } });
+    await ok('pendências: "liga essas duas à pendência do questionário" (pelo texto, várias de uma vez)', /Liguei/.test(r3) && pdLista()[1].tarefas.length===2, r3.slice(0,140));
+    CMD.sel=R9[6].id; const r4=await cmdAgFerramenta({ tool:'agir', args:{ acao:'ligar_pendencia', alvo:'filtro de datas' } }); CMD.sel=null;
+    await ok('pendências: "liga essa tarefa" sem dizer qual usa a tarefa em foco', /Liguei/.test(r4) && pdLista()[0].tarefas.some(t=>t.id===R9[6].id), r4.slice(0,120));
+    const r5=await cmdAgFerramenta({ tool:'agir', args:{ acao:'ligar_pendencia', alvo:'1', tarefas:[c(3)] } });
+    await ok('pendências: ligar de novo a mesma tarefa não duplica', /já estavam ligadas/.test(r5) && pdLista()[0].tarefas.length===3, r5.slice(0,100));
+    const r6=await cmdAgFerramenta({ tool:'agir', args:{ acao:'ligar_pendencia', alvo:'pendência que não existe', tarefas:[c(3)] } }), r7=await cmdAgFerramenta({ tool:'agir', args:{ acao:'ligar_pendencia', alvo:'1', tarefas:['ZZ-99999'] } });
+    await ok('pendências: pendência ou tarefa que não existe volta dizendo o que não achou, sem ligar nada', /NADA foi feito: não achei a pendência/.test(r6) && /NADA foi feito: não achei estas tarefas: ZZ-99999/.test(r7) && pdLista()[0].tarefas.length===3, r6.slice(0,70)+' | '+r7.slice(0,70));
+    const v1=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'pendencias' } });
+    await ok('pendências: "o que eu tenho pra fazer?" devolve a lista numerada com as tarefas e o estado de cada uma', /Pendências abertas da pessoa \(2\)/.test(v1) && /1\) Fechar o filtro.*tarefas ligadas:/.test(v1) && /2\) Responder o questionário/.test(v1), v1.replace(/\n/g,' ⏎ ').slice(0,200));
+    CMD.sideHtml=null; cmdPaint(true); await sleep(300);
+    await ok('pendências: o painel mostra as tarefas ligadas com o estado de cada uma', side.querySelectorAll('.pdi').length===2 && side.querySelectorAll('.pdi')[0].querySelectorAll('.pdt').length===3 && !!side.querySelector('.pdt small'), 'etiquetas='+side.querySelectorAll('.pdt').length);
+    /* ligar pelo painel: + ligar tarefa → escolhe na lista */
+    side.querySelectorAll('[data-pdliga]')[1].click(); await sleep(250); const sel=side.querySelector('[data-pdescolhe]'), antes=pdLista()[1].tarefas.length; sel.value=R9[8].id; sel.dispatchEvent(new Event('change', { bubbles:true })); await sleep(250);
+    await ok('pendências: ligar tarefa pelo painel (escolhendo na lista)', pdLista()[1].tarefas.length===antes+1 && pdLista()[1].tarefas.some(t=>t.id===R9[8].id));
+    /* todas as tarefas ligadas terminaram → destaque no painel + aviso no chat, UMA vez */
+    { const p=pdNova('Levar a entrega pra homol', Date.now(), 'pz1'), enc={ id:'zz-905', title:'Tarefa já integrada', status:'merged', flag:'closed' }; state.tasks.push(enc); p.tarefas=[{ id:'zz-905', code:'', title:'Tarefa já integrada', repo:'' }]; PD.itens.unshift(p);
+      const n0=cmdMsgs().length; pdVigia(); pdVigia(); if(!state.tasks.includes(enc)) state.tasks.push(enc); CMD.sideHtml=null; cmdPaint(true); await sleep(300);
+      const avisos=cmdMsgs().slice(n0).filter(m=>/pronta pra concluir/.test(m.text||''));
+      await ok('pendências: quando as tarefas ligadas terminam, avisa no chat uma vez e destaca no painel', avisos.length===1 && /Levar a entrega pra homol/.test(avisos[0].text) && !!side.querySelector('.pdi.pronta [data-pdconclui]'), 'avisos='+avisos.length);
+      await sleep(200); await R('SHOT pendencias'); await sleep(500);
+      const r8=await cmdAgFerramenta({ tool:'agir', args:{ acao:'concluir_pendencia', alvo:'entrega pra homol' } });
+      await ok('pendências: "terminei" conclui a pendência', /Concluí a pendência/.test(r8) && pdLista().find(x=>x.id==='pz1').feita===true, r8.slice(0,90));
+      const r9=await cmdAgFerramenta({ tool:'agir', args:{ acao:'concluir_pendencia', alvo:'filtro de datas' } });
+      await ok('pendências: concluir com tarefa ainda aberta conclui, mas avisa que faltam tarefas', /Concluí/.test(r9) && /ainda NÃO terminaram/.test(r9), r9.slice(0,150));
+      const r10=await cmdAgFerramenta({ tool:'agir', args:{ acao:'reabrir_pendencia', alvo:'filtro de datas' } });
+      await ok('pendências: reabrir volta a pendência pra lista', /Reabri/.test(r10) && pdLista().find(x=>/filtro de datas/.test(x.texto)).feita===false, r10.slice(0,80));
+      { const i=state.tasks.indexOf(enc); if(i>=0) state.tasks.splice(i,1); } }
+    /* marcar a caixa no painel conclui; recolher esconde o painel */
+    { const cb=side.querySelector('.pdi:not(.feita) [data-pdfeita]'), id=cb.dataset.pdfeita; cb.checked=true; cb.dispatchEvent(new Event('change', { bubbles:true })); await sleep(250);
+      await ok('pendências: marcar a caixa conclui', pdLista().find(x=>x.id===id).feita===true && /Concluídas \(\d\)/.test(side.textContent)); }
+    document.getElementById('cmdPainelBtn').click(); await sleep(300); const recolhido=document.getElementById('cmdSide').hidden && document.querySelector('.cmdpg').classList.contains('solo') && /ver pendências/.test(document.getElementById('cmdPainelBtn').textContent);
+    document.getElementById('cmdPainelBtn').click(); await sleep(300);
+    await ok('pendências: o botão recolhe o painel (a conversa ocupa a tela) e traz de volta', recolhido && !!document.querySelector('#cmdSide .pdpn'));
+    PD.itens=[]; await pdGrava(); CMD.sideHtml=null; cmdPaint(true); }
+  /* ═══ REDESENHO DO COMANDO + PENDÊNCIAS (09/12) — PROPOSTA pra aprovação: prints do desenho no app, com dados fictícios */
+  { openTab('comando'); await until(()=>document.getElementById('cmdQ'), 15000); lsSet('cmdpainel','aberto');
+    const ms=cmdMsgs(), m0=ms.length; ms.splice(0); await pdCarrega(); const guard=PD.itens; PD.itens=[]; CMD.sideHtml=null; cmdPaint(true); await sleep(400);
+    await R('SHOT redesenho-1-vazio'); await sleep(500);
+    const R9=cmdRefs(), t=(i)=>({ id:R9[i].id, code:R9[i].code||R9[i].ref, title:R9[i].title, repo:R9[i].repo });
+    ms.push({ r:'you', text:'me lembra de fechar o filtro de datas com o time de produto, tem a ver com a '+(R9[2].code||R9[2].ref)+' e a '+(R9[3].code||R9[3].ref) }, { r:'bot', k:'md', ag:true, text:'Anotei a pendência: **Fechar o filtro de datas com o time de produto**, ligada a '+(R9[2].code||R9[2].ref)+' e '+(R9[3].code||R9[3].ref)+'. Ela fica no painel ao lado; quando as duas tarefas terminarem eu te aviso.' },
+      { r:'you', text:'e não posso esquecer de responder o questionário de segurança do cliente' }, { r:'bot', k:'md', ag:true, text:'Anotado: **Responder o questionário de segurança do cliente**. Essa não tem tarefa ligada — quer que eu ligue alguma?' });
+    PD.itens=[ Object.assign(pdNova('Fechar o filtro de datas com o time de produto', Date.now(), 'px1'), { tarefas:[t(2), t(3)] }), Object.assign(pdNova('Responder o questionário de segurança do cliente', Date.now(), 'px2'), {}), Object.assign(pdNova('Levar a entrega do seletor de pesquisas pra homol', Date.now(), 'px3'), { tarefas:[{ id:'t1', code:'', title:'Migração do cadastro de clientes', repo:'' }] }), Object.assign(pdNova('Revisar o contrato da transportadora', Date.now()-86400000, 'px4'), { feita:true, feitaEm:Date.now() }) ];
+    CMD.sideHtml=null; cmdPaint(true); await sleep(500); await R('SHOT redesenho-2-pendencias'); await sleep(600);
+    /* com um anexo na fila e o texto digitado: a caixa de escrever como um bloco só */
+    const q=document.getElementById('cmdQ'); q.value='olha esse print do erro e cria uma tarefa pra corrigir'; cmdGrow();
+    const b64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', bin=atob(b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    { const dt=new DataTransfer(); dt.items.add(new File([u8], 'erro-no-checkout.png', { type:'image/png' })); q.onpaste({ clipboardData:dt, preventDefault(){ } }); await until(()=>CMD.pend.length>=1, 10000); }
+    await sleep(400); await R('SHOT redesenho-3-caixa'); await sleep(600);
+    /* painel recolhido: a conversa ocupa a tela toda */
+    document.getElementById('cmdPainelBtn').click(); await sleep(400); await R('SHOT redesenho-4-recolhido'); await sleep(600);
+    document.getElementById('cmdPainelBtn').click(); q.value=''; cmdGrow(); CMD.pend.splice(0); cmdAnexosPaint(); PD.itens=guard; ms.splice(0); CMD.sideHtml=null; cmdPaint(true); }
 }catch(e){ await R('ERRO roteiro '+String((e&&e.message)||e).slice(0,200)+' · '+String((e&&e.stack)||'').replace(/\n/g,' ← ').slice(0,300)); } // no WebKit a pilha não traz a mensagem
 await R('FIM');
 })();

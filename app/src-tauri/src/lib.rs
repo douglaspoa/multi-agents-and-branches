@@ -5551,6 +5551,26 @@ fn comando_agente_inner(app: tauri::AppHandle, prompt: String, system: String, a
     cmd.args(&args).current_dir(&dir).env("MCP_TOOL_TIMEOUT", "900000").env("MCP_TIMEOUT", "20000");
     run_claude_stream(&app, cmd, &AGENTE_PID, "AGENTE_STOPPED", 1200, "comando-agente-activity", usage_ledger::Tag::new("comando", &dir, &model, &session_id))
 }
+/// PENDÊNCIAS da pessoa (09/12): as anotações do que ELA tem pra fazer, ditas ao Comando. Um arquivo só, dela, nesta
+/// máquina (~/.constellation/pendencias.json). A tela e o agente leem e gravam a lista inteira; aqui só se garante que
+/// o que entra é uma lista de tamanho razoável e que a gravação não deixa o arquivo pela metade.
+fn pendencias_arquivo() -> PathBuf { PathBuf::from(home_dir_s()).join(".constellation").join("pendencias.json") }
+#[tauri::command(async)]
+fn pendencias_ler() -> Vec<serde_json::Value> {
+    std::fs::read_to_string(pendencias_arquivo()).ok().and_then(|s| serde_json::from_str::<Vec<serde_json::Value>>(&s).ok()).unwrap_or_default()
+}
+#[tauri::command(async)]
+fn pendencias_gravar(itens: Vec<serde_json::Value>) -> Result<usize, String> {
+    let itens: Vec<serde_json::Value> = itens.into_iter().filter(|v| v.is_object() && v.get("id").and_then(|x| x.as_str()).is_some_and(|x| !x.is_empty())).take(500).collect();
+    let txt = serde_json::to_string(&itens).map_err(|e| e.to_string())?;
+    if txt.len() > 1_500_000 { return Err("as pendências ficaram grandes demais pra guardar".into()); }
+    let f = pendencias_arquivo();
+    if let Some(d) = f.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
+    let tmp = f.with_extension("json.tmp");
+    std::fs::write(&tmp, txt).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &f).map_err(|e| e.to_string())?;
+    Ok(itens.len())
+}
 /// ANEXOS DO COMANDO: copia o que a pessoa anexou no chat pra pasta do agente (…/comando-agente/anexos), que é o único
 /// lugar que ele consegue ler. Devolve, na mesma ordem, o caminho relativo de cada um ("anexos/print.png"; "" = não deu).
 /// Só as 60 cópias mais novas ficam.
@@ -12556,6 +12576,8 @@ pub fn run() {
             vigia::vigia_parar,
             vigia::vigia_comentar,
             comando_anexos,
+            pendencias_ler,
+            pendencias_gravar,
             comando_agente_stop,
             comando_ponte_ler,
             comando_ponte_responder,
