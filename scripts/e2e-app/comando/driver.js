@@ -313,6 +313,8 @@ try{
     await ok('varredura do ver em alvo ruim: '+n+' leituras sem nenhum alerta', !ruins.length, ruins.join(', ')||'nenhum'); }
   /* ═══ VIGIA DE PRs (09/12): a aba, a lista de repositórios, os PRs e os achados. O GitHub de verdade não entra aqui (a
      build de teste não tem conta ligada): os PRs são postos na tela pra conferir o desenho e os botões. */
+  /* o relógio do Vigia (a cada 10 min) não pode varrer no meio destas checagens: os PRs daqui só existem na memória */
+  vgConferir=async()=>{};
   { openTab('vigia'); await until(()=>document.querySelector('#vigiaPage .vgpg') && VG.carregado, 15000); await sleep(300);
     const pg=document.getElementById('vigiaPage');
     await ok('vigia: a aba abre pela lateral, vazia e explicando o que faz', !!document.getElementById('vigiaBtn') && /Nenhum repositório ainda/.test(pg.textContent) && /Nada é comentado no GitHub sem o seu clique/.test(pg.textContent), pg.textContent.replace(/\s+/g,' ').slice(0,120));
