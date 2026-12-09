@@ -79,10 +79,10 @@ function vgSelo(p) {
   return { tx: c.total + (c.total === 1 ? ' achado' : ' achados') + ' · pior: ' + VG_GRAV[pior], tom: (pior === 'critica' || pior === 'alta') ? 'bad' : 'warn' };
 }
 
-/** Os PRs que o Vigia deve revisar agora: todos os que esperam, do mais antigo pro mais novo. Puro.
+/** Os PRs que o Vigia deve revisar agora: todos os que esperam, na ordem da lista — do número MAIOR (mais novo) pro menor. Puro.
  *  Sem teto por dia (10/12, pedido do dono): o limite é só o das vagas — até 4 revisões ao mesmo tempo. */
 function vgFila(prs) {
-  return (prs || []).filter(p => p && p.estado === 'fila').sort((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || '')));
+  return vgOrdena((prs || []).filter(p => p && p.estado === 'fila'));
 }
 
 /** O comentário que vai pro PR (markdown), com os achados que a pessoa deixou marcados. Puro. */
@@ -300,6 +300,10 @@ async function vgAuto(novo) {
 function vgEnfileira(chaves, manual) {
   let n = 0;
   for (const k of (chaves || [])) { if (!vgPr(k) || VG.rodando[k] || VG.espera.some(e => e.k === k)) continue; VG.espera.push({ k, manual: !!manual }); n++; }
+  /* a espera inteira fica em ordem: primeiro o que a pessoa pediu, depois o automático — e, em cada parte, do PR de número MAIOR pro menor
+     (um PR novo que chega numa conferência passa na frente dos antigos que ainda esperam) */
+  const num = e => { const p = vgPr(e.k); return p ? (+p.number || 0) : 0; };
+  VG.espera.sort((a, b) => (b.manual ? 1 : 0) - (a.manual ? 1 : 0) || num(b) - num(a) || String(a.k).localeCompare(String(b.k)));
   vgBomba(); return n;
 }
 function vgBomba() {

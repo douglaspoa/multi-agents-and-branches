@@ -21,9 +21,10 @@ test('contagem e selo de um PR', () => {
   assert.equal(V.vgSelo({ estado: 'erro' }).tom, 'bad');
 });
 
-test('fila: tudo o que espera revisão, do mais antigo pro mais novo — sem teto por dia', () => {
+test('fila: tudo o que espera revisão, do número maior pro menor — sem teto por dia', () => {
   const prs = [{ number: 1, estado: 'pronto' }, { number: 2, estado: 'fila', updatedAt: '2026-12-09T12:00:00Z' }, { number: 3, estado: 'fila', updatedAt: '2026-12-09T09:00:00Z' }, { number: 4, estado: 'rascunho' }, { number: 5, estado: 'erro' }];
-  assert.deepEqual(V.vgFila(prs).map(p => p.number), [3, 2], 'erro e rascunho nunca entram');
+  assert.deepEqual(V.vgFila(prs).map(p => p.number), [3, 2], 'erro e rascunho nunca entram; número maior primeiro');
+  assert.deepEqual(V.vgFila([{ number: 551, estado: 'fila', updatedAt: '2026-01-01' }, { number: 1360, estado: 'fila', updatedAt: '2026-12-10' }, { number: 320, estado: 'fila', updatedAt: '2025-01-01' }, { number: 1359, estado: 'fila', updatedAt: '2026-12-09' }]).map(p => p.number), [1360, 1359, 551, 320], 'do PR mais novo pro mais antigo, pelo número');
   const muitos = Array.from({ length: 60 }, (_, k) => ({ number: k + 1, estado: 'fila', updatedAt: '2026-12-09T' + String(k % 24).padStart(2, '0') + ':00:00Z' }));
   assert.equal(V.vgFila(muitos).length, 60, 'os 60 entram: não existe mais limite por dia');
   assert.ok(!/VG_TETO_DIA|teto de \d+ revis/.test(src), 'o teto saiu do código');
@@ -106,13 +107,13 @@ const SEIS = () => [1, 2, 3, 4, 5, 6].map(n => ({ slug: 'o/r', number: n, title:
 test('fila: 6 PRs marcados → 4 começam, cada um numa vaga; quando um termina, o próximo entra; nunca mais de 4', async () => {
   const prs = SEIS(), f = fila(prs); prs.forEach(p => { f.VG.sel['o/r#' + p.number] = true; });
   f.vgRevisarMarcados(); await tique();
-  assert.deepEqual(Object.keys(f.pend).sort(), ['o/r#1', 'o/r#2', 'o/r#3', 'o/r#4']); assert.deepEqual(Object.values(f.pend).map(x => x.vaga).sort(), [0, 1, 2, 3], 'uma vaga pra cada');
+  assert.deepEqual(Object.keys(f.pend).sort(), ['o/r#3', 'o/r#4', 'o/r#5', 'o/r#6'], 'os de número maior primeiro'); assert.deepEqual(Object.values(f.pend).map(x => x.vaga).sort(), [0, 1, 2, 3], 'uma vaga pra cada');
   assert.equal(f.VG.espera.length, 2);
-  f.pend['o/r#2'].ok({ slug: 'o/r', number: 2, estado: 'pronto', achados: [] }); await tique();
-  assert.ok(f.pend['o/r#5'], 'o 5º entrou quando o 2º acabou'); assert.equal(f.pend['o/r#5'].vaga, 1, 'na vaga que ficou livre'); assert.equal(f.VG.prs[1].estado, 'pronto');
-  f.pend['o/r#1'].no(new Error('caiu a rede')); await tique();
-  assert.equal(f.VG.prs[0].estado, 'erro'); assert.match(f.VG.prs[0].erro, /caiu a rede/); assert.ok(f.pend['o/r#6'], 'erro de um não trava a fila');
-  for (const k of ['o/r#3', 'o/r#4', 'o/r#5', 'o/r#6']) f.pend[k].ok({ slug: 'o/r', number: +k.split('#')[1], estado: 'pronto', achados: [] });
+  f.pend['o/r#5'].ok({ slug: 'o/r', number: 5, estado: 'pronto', achados: [] }); await tique();
+  assert.ok(f.pend['o/r#2'], 'o próximo (#2) entrou quando o #5 acabou'); assert.equal(f.pend['o/r#2'].vaga, 1, 'na vaga que ficou livre'); assert.equal(f.VG.prs[4].estado, 'pronto');
+  f.pend['o/r#6'].no(new Error('caiu a rede')); await tique();
+  assert.equal(f.VG.prs[5].estado, 'erro'); assert.match(f.VG.prs[5].erro, /caiu a rede/); assert.ok(f.pend['o/r#1'], 'erro de um não trava a fila');
+  for (const k of ['o/r#4', 'o/r#3', 'o/r#2', 'o/r#1']) f.pend[k].ok({ slug: 'o/r', number: +k.split('#')[1], estado: 'pronto', achados: [] });
   await tique(); await tique();
   assert.deepEqual(f.VG.rodando, {}); assert.equal(f.VG.espera.length, 0); assert.equal(f.pico(), 4, 'o máximo ao mesmo tempo foi 4');
   assert.ok(!f.log.includes('conta'), 'revisão pedida pela pessoa não entra na conta das automáticas do dia');
@@ -125,8 +126,8 @@ test('fila: o mesmo PR não entra duas vezes; parar esvazia a espera; PR mergead
   f.vgEnfileira(['o/r#2', 'o/r#3', 'o/r#4', 'o/r#5', 'o/r#6'], false); await tique();
   assert.equal(f.VG.espera.length, 2); f.vgParar(); assert.equal(f.VG.espera.length, 0); assert.ok(f.log.includes('parar:null'));
   f.pend['o/r#1'].ok({ slug: 'o/r', number: 1, estado: 'pronto', achados: [] }); await tique(); assert.ok(f.log.includes('conta'));
-  f.pend['o/r#2'].no('VIGIA_STOPPED'); await tique(); assert.equal(f.VG.prs.find(p => p.number === 2).estado, 'fila', 'parado volta pra fila, sem erro');
-  f.pend['o/r#3'].no('VIGIA_FECHADO'); await tique(); assert.ok(!f.VG.prs.some(p => p.number === 3), 'mergeado durante a revisão sai da lista');
+  f.pend['o/r#6'].no('VIGIA_STOPPED'); await tique(); assert.equal(f.VG.prs.find(p => p.number === 6).estado, 'fila', 'parado volta pra fila, sem erro');
+  f.pend['o/r#5'].no('VIGIA_FECHADO'); await tique(); assert.ok(!f.VG.prs.some(p => p.number === 5), 'mergeado durante a revisão sai da lista');
   f.pend['o/r#4'].no('VIGIA_CHEIO'); await tique(); assert.ok(f.log.filter(l => l.startsWith('revisa:o/r#4')).length >= 2, 'motor sem vaga: tenta de novo, não vira erro');
 });
 
@@ -217,4 +218,17 @@ test('projetos: os PRs se separam por repositório — o que tem alerta primeiro
   assert.deepEqual(G[0].prs.map(p => p.number), [9, 8], 'a ordem de dentro é a recebida'); assert.equal(G[0].alertas, 1);
   assert.deepEqual(V.vgProjNumeros(L, 'o/api'), { abertos: 2, alertas: 1, espera: 1 }); assert.deepEqual(V.vgProjNumeros(L, ''), { abertos: 5, alertas: 1, espera: 2 });
   assert.deepEqual(V.vgGrupos([]), []);
+});
+
+test('fila: a ordem é do PR de número maior pro menor — o que chega depois e é mais novo passa na frente; o pedido da pessoa vem antes do automático', async () => {
+  const prs = [320, 497, 522, 551, 1359, 1360, 1400, 1401].map(n => ({ slug: 'o/r', number: n, estado: 'fila' })), f = fila(prs);
+  const inicio = () => f.log.filter(l => l.startsWith('revisa:')).map(l => +l.split('#')[1].split('@')[0]);
+  f.vgEnfileira(['o/r#320', 'o/r#497', 'o/r#522', 'o/r#551', 'o/r#1359', 'o/r#1360'], false); await tique();
+  assert.deepEqual(inicio(), [1360, 1359, 551, 522], 'os 4 de número maior começam primeiro, mesmo vindo no fim da lista');
+  assert.deepEqual(f.VG.espera.map(e => e.k), ['o/r#497', 'o/r#320']);
+  f.vgEnfileira(['o/r#1400'], false); assert.deepEqual(f.VG.espera.map(e => e.k), ['o/r#1400', 'o/r#497', 'o/r#320'], 'PR novo que chegou passa na frente dos antigos');
+  f.vgEnfileira(['o/r#1401'], true); f.VG.espera.length && assert.equal(f.VG.espera[0].k, 'o/r#1401');
+  f.vgEnfileira(['o/r#320'], true); assert.deepEqual(f.VG.espera.map(e => e.k).slice(0, 2), ['o/r#1401', 'o/r#1400'], 'já na espera não entra de novo nem muda de lugar');
+  f.pend['o/r#1360'].ok({ slug: 'o/r', number: 1360, estado: 'pronto', achados: [] }); await tique(); await tique();
+  assert.equal(inicio()[4], 1401, 'vaga livre: entra o próximo da ordem');
 });
