@@ -61,6 +61,8 @@ pub(crate) fn config_saneada(v: &serde_json::Value) -> serde_json::Value {
             // rodar o código do PR é escolha por repositório — sem dizer nada, só leitura
             "rodar": r.get("rodar").and_then(|b| b.as_bool()).unwrap_or(false),
             "conta": r.get("conta").and_then(|s| s.as_str()).filter(|a| gh_contas::valid_account(a)).unwrap_or(""),
+            // publicar sozinho no PR também é escolha por repositório: "" (só avisa a pessoa) | "comentar" | "aprovar"
+            "auto": r.get("auto").and_then(|s| s.as_str()).filter(|a| matches!(*a, "comentar" | "aprovar")).unwrap_or(""),
         }))
     }).take(40).collect()).unwrap_or_default();
     let cada = v.get("cadaMin").and_then(|n| n.as_u64()).unwrap_or(10).clamp(3, 120);
@@ -419,7 +421,81 @@ pub(crate) fn vigia_revisar(app: tauri::AppHandle, slug: String, number: u64, mo
     Ok(reg)
 }
 
-/// Comenta no PR. Só existe pra ser chamado pelo CLIQUE da pessoa: nada neste módulo chama sozinho.
+/// O que o modo automático faz com uma revisão terminada. Puro.
+/// - achado crítico, alto ou médio → "comentar" (nunca aprova por cima de problema);
+/// - nada, ou só achado baixo → "aprovar" se o repositório deixa; senão comenta os baixos, ou não faz nada.
+pub(crate) fn decisao(auto: &str, achados: &[serde_json::Value]) -> &'static str {
+    if !matches!(auto, "comentar" | "aprovar") { return "nada"; }
+    let g = |a: &serde_json::Value| a.get("gravidade").and_then(|s| s.as_str()).unwrap_or("").to_string();
+    if achados.iter().any(|a| matches!(g(a).as_str(), "critica" | "alta" | "media")) { return "comentar"; }
+    if auto == "aprovar" { return "aprovar"; }
+    if achados.is_empty() { "nada" } else { "comentar" }
+}
+/// Resposta de uma chamada ao gh: (deu certo, saída, erro).
+type Gh<'a> = &'a dyn Fn(&[String]) -> Result<(bool, String, String), String>;
+/// Publica a revisão no PR conforme a `decisao`, PRESA ao commit revisado. Devolve os campos a gravar no registro.
+/// Não publica se: a revisão não fechou limpa, é de outro commit, já publiquei neste commit, ou o PR andou/fechou no GitHub.
+pub(crate) fn publica(reg: &serde_json::Value, auto: &str, corpo: &str, sha: &str, gh: Gh) -> Result<serde_json::Value, String> {
+    let s = |k: &str| reg.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let (slug, n) = (s("slug"), reg.get("number").and_then(|x| x.as_u64()).unwrap_or(0));
+    let nada = |motivo: &str| Ok(serde_json::json!({ "autoFez": "nada", "autoMotivo": motivo }));
+    if !slug_ok(&slug) || n == 0 || sha.len() < 7 || !sha.chars().all(|c| c.is_ascii_hexdigit()) { return Err("PR inválido".into()); }
+    if s("estado") != "pronto" || s("revisadoSha") != sha || reg.get("desatualizado").and_then(|b| b.as_bool()) == Some(true) { return nada("a revisão não é do commit atual do PR"); }
+    if s("autoSha") == sha && matches!(s("autoFez").as_str(), "aprovou" | "comentou") { return nada("já publiquei nesta revisão"); }
+    let achados = reg.get("achados").and_then(|a| a.as_array()).cloned().unwrap_or_default();
+    let o_que = decisao(auto, &achados);
+    if o_que == "nada" { return nada(if auto.is_empty() { "o modo automático está desligado neste repositório" } else { "nada encontrado — sem comentário" }); }
+    // o PR de AGORA: aberto e ainda no commit que eu revisei (senão a aprovação valeria pra código que não li)
+    let ns = n.to_string();
+    let (ok, out, err) = gh(&["pr".into(), "view".into(), ns.clone(), "--repo".into(), slug.clone(), "--json".into(), "headRefOid,state,isDraft".into()])?;
+    if !ok { return Err(format!("não consegui conferir o PR antes de publicar: {}", err.chars().take(200).collect::<String>())); }
+    let vivo: serde_json::Value = serde_json::from_str(&out).map_err(|_| "o gh devolveu uma resposta que não entendi".to_string())?;
+    if vivo.get("state").and_then(|x| x.as_str()) != Some("OPEN") { return nada("o PR não está mais aberto"); }
+    if vivo.get("headRefOid").and_then(|x| x.as_str()) != Some(sha) { return nada("o PR recebeu commit novo depois da revisão"); }
+    if vivo.get("isDraft").and_then(|b| b.as_bool()) == Some(true) { return nada("o PR voltou a ser rascunho"); }
+    let curto: String = sha.chars().take(9).collect();
+    let texto = if corpo.trim().len() >= 10 && !achados.is_empty() { corpo.trim().chars().take(60000).collect::<String>() } else { format!("Revisão automática do Vigia de PRs (Starfork): não encontrei brecha de segurança, código mal escrito nem função usada do jeito errado no commit `{curto}`.\n\n_Revisão feita por IA — não substitui a revisão de uma pessoa._") };
+    let arq = std::env::temp_dir().join(format!("starfork-vigia-auto-{}-{n}.md", std::process::id()));
+    std::fs::write(&arq, &texto).map_err(|e| e.to_string())?;
+    let manda = |evento: &str| gh(&["api".into(), "--method".into(), "POST".into(), format!("repos/{slug}/pulls/{n}/reviews"), "-f".into(), format!("commit_id={sha}"), "-f".into(), format!("event={evento}"), "-F".into(), format!("body=@{}", arq.display())]);
+    let mut fez = if o_que == "aprovar" { "aprovou" } else { "comentou" };
+    let mut r = manda(if o_que == "aprovar" { "APPROVE" } else { "COMMENT" });
+    let mut obs = String::new();
+    // o GitHub não deixa aprovar o próprio PR: aí sobra comentar (se houver o que dizer)
+    if let Ok((false, _, e)) = &r { if o_que == "aprovar" && (e.to_lowercase().contains("your own pull request") || e.contains("422")) {
+        obs = "o GitHub não deixa aprovar o próprio PR".into();
+        if achados.is_empty() { let _ = std::fs::remove_file(&arq); return Ok(serde_json::json!({ "autoFez": "nada", "autoMotivo": obs, "autoSha": sha, "autoEm": now_ms() })); }
+        fez = "comentou"; r = manda("COMMENT");
+    } }
+    let _ = std::fs::remove_file(&arq);
+    let (ok, out, err) = r?;
+    if !ok { return Err(format!("o GitHub recusou: {}", err.trim().chars().take(240).collect::<String>())); }
+    let url = serde_json::from_str::<serde_json::Value>(&out).ok().and_then(|v| v.get("html_url").and_then(|u| u.as_str()).map(String::from)).unwrap_or_default();
+    Ok(serde_json::json!({ "autoFez": fez, "autoSha": sha, "autoEm": now_ms(), "autoUrl": url, "autoMotivo": obs }))
+}
+/// O modo automático: depois de uma revisão, comenta e/ou aprova o PR SOZINHO — só nos repositórios em que a pessoa ligou.
+#[tauri::command(async)]
+pub(crate) fn vigia_publicar(slug: String, number: u64, corpo: String, sha: String) -> Result<serde_json::Value, String> {
+    if !slug_ok(&slug) || number == 0 { return Err("PR inválido".into()); }
+    let cfg = repo_cfg(&slug).ok_or("esse repositório saiu da lista do Vigia")?;
+    let auto = cfg.get("auto").and_then(|s| s.as_str()).unwrap_or("").to_string();
+    let reg = pr_ler(&slug, number).ok_or("esse PR não está mais na lista — confira os PRs de novo")?;
+    let roda = |args: &[String]| -> Result<(bool, String, String), String> {
+        let (mut c, _) = gh_de(&slug);
+        c.args(args);
+        let o = output_timeout(c, 40).map_err(|e| format!("gh indisponível: {e}"))?;
+        Ok((o.status.success(), String::from_utf8_lossy(&o.stdout).to_string(), String::from_utf8_lossy(&o.stderr).to_string()))
+    };
+    let campos = publica(&reg, &auto, &corpo, &sha, &roda)?;
+    // relê: a varredura pode ter gravado no meio
+    let mut reg = pr_ler(&slug, number).unwrap_or(reg);
+    if let (Some(o), Some(c)) = (reg.as_object_mut(), campos.as_object()) { for (k, v) in c { o.insert(k.clone(), v.clone()); } }
+    pr_gravar(&reg)?;
+    web_log(format!("[vigia] automático em {slug}#{number}: {}", campos.get("autoFez").and_then(|s| s.as_str()).unwrap_or("?")));
+    Ok(reg)
+}
+
+/// Comenta no PR pelo CLIQUE da pessoa (o caminho automático é o `vigia_publicar`, só onde ela ligou).
 #[tauri::command(async)]
 pub(crate) fn vigia_comentar(slug: String, number: u64, corpo: String) -> Result<String, String> {
     if !slug_ok(&slug) || number == 0 { return Err("PR inválido".into()); }
@@ -455,12 +531,61 @@ mod tests {
         let v = config_saneada(&json!({ "repos": [{ "slug": "o/r", "rodar": true }, { "slug": "O/R" }, { "slug": "ruim" }, { "slug": "o/outro", "ativo": false, "conta": "x y;z" }], "cadaMin": 1, "lixo": 9 }));
         let r = v["repos"].as_array().unwrap();
         assert_eq!(r.len(), 2, "repetido (maiúscula) e inválido saem: {v}");
-        assert_eq!(r[0], json!({ "slug": "o/r", "ativo": true, "rodar": true, "conta": "" }));
+        assert_eq!(r[0], json!({ "slug": "o/r", "ativo": true, "rodar": true, "auto": "", "conta": "" }));
         assert_eq!(r[1]["rodar"], false, "rodar código só quando a pessoa liga");
         assert_eq!(r[1]["ativo"], false); assert_eq!(r[1]["conta"], "", "conta com caractere estranho não passa");
         assert_eq!(v["cadaMin"], 3); assert!(v.get("lixo").is_none());
         assert_eq!(config_saneada(&json!({}))["cadaMin"], 10);
         assert_eq!(config_saneada(&json!({ "cadaMin": 9999 }))["cadaMin"], 120);
+    }
+
+    #[test]
+    fn automatico_so_aprova_sem_problema_e_so_o_commit_que_revisou() {
+        let a = |g: &str| json!({ "gravidade": g, "titulo": "x" });
+        assert_eq!(decisao("", &[]), "nada"); assert_eq!(decisao("qualquer", &[a("critica")]), "nada", "desligado: nunca publica");
+        assert_eq!(decisao("aprovar", &[]), "aprovar"); assert_eq!(decisao("aprovar", &[a("baixa")]), "aprovar");
+        for g in ["critica", "alta", "media"] { assert_eq!(decisao("aprovar", &[a("baixa"), a(g)]), "comentar", "{g}: comenta, não aprova"); }
+        assert_eq!(decisao("comentar", &[]), "nada", "sem achado não enche o PR de comentário"); assert_eq!(decisao("comentar", &[a("baixa")]), "comentar");
+
+        let sha = "abcdef1234567890abcdef1234567890abcdef12";
+        let reg = |achados: serde_json::Value| json!({ "slug": "o/r", "number": 7, "estado": "pronto", "revisadoSha": sha, "achados": achados });
+        let chamadas = std::cell::RefCell::new(Vec::<Vec<String>>::new());
+        let gh = |head: &'static str, estado: &'static str, falha: &'static str| { let ch = &chamadas; move |args: &[String]| -> Result<(bool, String, String), String> {
+            ch.borrow_mut().push(args.to_vec());
+            if args[0] == "pr" { return Ok((true, format!("{{\"headRefOid\":\"{head}\",\"state\":\"{estado}\",\"isDraft\":false}}"), String::new())); }
+            if !falha.is_empty() && args.iter().any(|a| a == "event=APPROVE") { return Ok((false, String::new(), falha.to_string())); }
+            Ok((true, "{\"html_url\":\"https://example.com/r/1\"}".into(), String::new()))
+        } };
+        // limpo + aprovar → APPROVE preso ao commit
+        let r = publica(&reg(json!([])), "aprovar", "", sha, &gh(sha, "OPEN", "")).unwrap();
+        assert_eq!(r["autoFez"], "aprovou"); assert_eq!(r["autoSha"], sha); assert_eq!(r["autoUrl"], "https://example.com/r/1");
+        { let c = chamadas.borrow(); let api = c.last().unwrap(); assert!(api.contains(&"repos/o/r/pulls/7/reviews".to_string()) && api.contains(&format!("commit_id={sha}")) && api.contains(&"event=APPROVE".to_string()), "{api:?}"); }
+        // com achado grave → só comenta, com o texto dos achados
+        chamadas.borrow_mut().clear();
+        let r = publica(&reg(json!([a("alta")])), "aprovar", "### Revisão do Vigia\n\n1. problema", sha, &gh(sha, "OPEN", "")).unwrap();
+        assert_eq!(r["autoFez"], "comentou"); assert!(chamadas.borrow().last().unwrap().contains(&"event=COMMENT".to_string())); assert!(!chamadas.borrow().iter().flatten().any(|a| a == "event=APPROVE"));
+        // o PR andou, fechou, ou a revisão é de outro commit → não publica nada
+        for (head, estado) in [("ffffffffffffffffffffffffffffffffffffffff", "OPEN"), (sha, "MERGED"), (sha, "CLOSED")] {
+            chamadas.borrow_mut().clear();
+            let r = publica(&reg(json!([])), "aprovar", "", sha, &gh(head, estado, "")).unwrap();
+            assert_eq!(r["autoFez"], "nada", "{head} {estado}"); assert_eq!(chamadas.borrow().len(), 1, "só conferiu, não publicou");
+        }
+        chamadas.borrow_mut().clear();
+        let mut velho = reg(json!([])); velho["desatualizado"] = json!(true);
+        assert_eq!(publica(&velho, "aprovar", "", sha, &gh(sha, "OPEN", "")).unwrap()["autoFez"], "nada");
+        let mut erro = reg(json!([])); erro["estado"] = json!("erro");
+        assert_eq!(publica(&erro, "aprovar", "", sha, &gh(sha, "OPEN", "")).unwrap()["autoFez"], "nada", "revisão que falhou nunca aprova");
+        let mut ja = reg(json!([])); ja["autoSha"] = json!(sha); ja["autoFez"] = json!("aprovou");
+        assert_eq!(publica(&ja, "aprovar", "", sha, &gh(sha, "OPEN", "")).unwrap()["autoFez"], "nada", "não publica duas vezes no mesmo commit");
+        assert_eq!(publica(&reg(json!([])), "", "", sha, &gh(sha, "OPEN", "")).unwrap()["autoFez"], "nada", "desligado");
+        assert_eq!(chamadas.borrow().len(), 0, "nenhum desses casos chegou a chamar o GitHub");
+        // PR próprio: o GitHub recusa aprovar → com achado baixo vira comentário; sem achado, nada
+        let proprio = "HTTP 422: Can not approve your own pull request";
+        assert_eq!(publica(&reg(json!([a("baixa")])), "aprovar", "### Revisão do Vigia\n\n1. detalhe", sha, &gh(sha, "OPEN", proprio)).unwrap()["autoFez"], "comentou");
+        let r = publica(&reg(json!([])), "aprovar", "", sha, &gh(sha, "OPEN", proprio)).unwrap(); assert_eq!(r["autoFez"], "nada"); assert!(r["autoMotivo"].as_str().unwrap().contains("próprio PR"));
+        // outra recusa do GitHub vira erro (a tela mostra), não some
+        assert!(publica(&reg(json!([])), "aprovar", "", sha, &gh(sha, "OPEN", "HTTP 403: Resource not accessible")).unwrap_err().contains("recusou"));
+        assert_eq!(config_saneada(&json!({ "repos": [{ "slug": "o/r", "auto": "aprovar" }, { "slug": "o/s", "auto": "mergear" }, { "slug": "o/t" }] }))["repos"].as_array().unwrap().iter().map(|r| r["auto"].as_str().unwrap().to_string()).collect::<Vec<_>>(), vec!["aprovar", "", ""]);
     }
 
     #[test]

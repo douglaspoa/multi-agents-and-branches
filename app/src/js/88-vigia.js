@@ -3,12 +3,14 @@
 // (ou que recebeu commit) atrás de brecha de segurança, código mal escrito e função usada do jeito errado — até 4 ao
 // mesmo tempo. PR mergeado ou fechado sai da lista; os achados viram relatório (um artefato) quando a pessoa pede. Onde a pessoa
 // permite, ele RODA uma prova de cada suspeita. O motor é o vigia.rs; aqui ficam a aba, a fila e o relógio.
-// Nada é comentado no GitHub sem o clique da pessoa (e a conferência do texto antes).
+// Nada é comentado no GitHub sem o clique da pessoa (e a conferência do texto antes) — a não ser nos repositórios em
+// que ela ligou o modo automático (comentar / comentar e aprovar), que o motor publica preso ao commit revisado.
 
 // @vigia-puro-inicio
 const VG_GRAV = { critica: 'crítica', alta: 'alta', media: 'média', baixa: 'baixa' };
 const VG_TIPO = { seguranca: 'segurança', qualidade: 'qualidade', 'uso-indevido': 'uso indevido' };
 const VG_TETO_DIA = 20;
+const VG_AUTO = { '': 'só me avisar', comentar: 'comentar sozinho', aprovar: 'comentar e aprovar sozinho' };
 const VG_VAGAS = 4; /* revisões ao mesmo tempo (o motor tem as mesmas 4 vagas) */
 
 /** Quantos achados de cada gravidade. Puro. */
@@ -90,6 +92,13 @@ function vgFiltra(prs, f) {
   if (f === 'graves') return (prs || []).filter(p => { const c = vgConta(p.achados); return c.critica + c.alta > 0; });
   if (f === 'espera') return (prs || []).filter(p => ['fila', 'revisando', 'erro'].includes(p.estado));
   return (prs || []).slice();
+}
+/** O que o modo automático fez neste PR, em palavras ('' = nada a mostrar). Puro. */
+function vgAutoTx(p) {
+  if (!p || !p.autoFez || (p.autoSha && p.revisadoSha && p.autoSha !== p.revisadoSha)) return '';
+  if (p.autoFez === 'aprovou') return 'aprovado pelo Vigia';
+  if (p.autoFez === 'comentou') return 'comentado pelo Vigia';
+  return p.autoMotivo && /próprio PR/.test(p.autoMotivo) ? 'não aprovado: é um PR seu' : '';
 }
 /** A ordem da lista: pelo número do PR, do maior (mais novo) pro menor; empate entre repositórios, pelo nome. Puro. */
 function vgOrdena(prs) { return (prs || []).slice().sort((a, b) => (+b.number || 0) - (+a.number || 0) || String(a.slug || '').localeCompare(String(b.slug || ''))); }
@@ -200,6 +209,20 @@ function vgSairam(L) {
 }
 
 // @vigia-fila-inicio
+/** Modo automático: revisão terminada num repositório em que a pessoa ligou → comenta e/ou aprova o PR sozinho.
+ *  A regra (o que aprova, o que só comenta) e as travas (commit certo, uma vez só) são do motor: vigia_publicar. */
+async function vgAuto(novo) {
+  const cfg = ((VG.cfg && VG.cfg.repos) || []).find(r => r.slug === novo.slug);
+  if (!cfg || !cfg.auto || novo.estado !== 'pronto' || novo.desatualizado || !novo.revisadoSha) return;
+  const k = vgChave(novo), i = VG.prs.findIndex(x => vgChave(x) === k);
+  try {
+    const r = await invoke('vigia_publicar', { slug: novo.slug, number: novo.number, corpo: vgComentario(novo, null), sha: novo.revisadoSha });
+    if (i >= 0) VG.prs[i] = r;
+    const nome = novo.slug.split('/').pop() + ' #' + novo.number;
+    if (r.autoFez === 'aprovou') toast('Vigia — ' + nome + ' aprovado no GitHub (nada grave encontrado)', 'ok');
+    else if (r.autoFez === 'comentou') toast('Vigia — ' + nome + ': comentei os achados no PR', 'info');
+  } catch (e) { if (i >= 0) VG.prs[i].autoErro = vgErro(e); }
+}
 /** Põe PRs na espera e começa os que couberem nas vagas (até 4 ao mesmo tempo). */
 function vgEnfileira(chaves, manual) {
   let n = 0;
@@ -227,6 +250,7 @@ async function vgRoda(p, manual) {
       toast('Vigia — ' + tx, grave ? 'warn' : 'info');
       VG.aberto[k] = VG.aberto[k] !== false && !!grave;
     } else if (manual && novo.estado === 'pronto') toast('Vigia — nada encontrado no #' + p.number, 'ok');
+    await vgAuto(novo);
   } catch (e) {
     const m = vgErro(e), q = vgPr(k);
     if (/VIGIA_FECHADO/.test(m)) { VG.prs = VG.prs.filter(x => vgChave(x) !== k); delete VG.sel[k]; }
@@ -308,6 +332,7 @@ function vgRepoHtml(r, i) {
     <div class="vgrepo-n"><b class="mono">${esc(r.slug)}</b><small>${r.conta ? 'conta ' + esc(r.conta) + ' · ' : ''}${n ? nPl(n, 'PR aberto', 'PRs abertos') : 'nenhum PR aberto'}</small></div>
     <label class="vgtg" title="Conferir os PRs deste repositório"><input type="checkbox" data-vgativo="${i}"${r.ativo === false ? '' : ' checked'}> vigiar</label>
     <label class="vgtg" title="Deixa o Vigia EXECUTAR código do PR numa pasta isolada pra provar cada suspeita. Ligue só em repositórios em que você confia em quem abre PR."><input type="checkbox" data-vgrodar="${i}"${r.rodar ? ' checked' : ''}> rodar provas</label>
+    <label class="vgtg" title="O que o Vigia faz no GitHub, em seu nome, quando termina de revisar um PR deste repositório">ao terminar <select class="in" data-vgauto="${i}">${Object.keys(VG_AUTO).map(k => `<option value="${k}"${(r.auto || '') === k ? ' selected' : ''}>${VG_AUTO[k]}</option>`).join('')}</select></label>
     <button type="button" class="btn sm quiet" data-vgtira="${i}" title="Tirar da lista">tirar</button>
   </div>`;
 }
@@ -332,7 +357,8 @@ function vgPrHtml(p) {
       ${p.resumo ? `<div class="vgres">${mdToHtml(p.resumo)}</div>` : ''}
       ${p.estado === 'erro' ? `<p class="vgnota bad">${esc(p.erro || 'A revisão falhou.')}</p>` : ''}
       ${c.total ? `<ul class="vgachs">${p.achados.map((a, i) => vgAchadoHtml(a, i, k)).join('')}</ul>` : (p.estado === 'pronto' ? '<p class="cmdhint">Ele não achou brecha, código ruim nem função mal usada no que este PR mudou.</p>' : '')}
-      ${p.revisadoEm ? `<p class="cmdhint">Revisado ${typeof cmdHa === 'function' ? cmdHa(p.revisadoEm) : ''} · commit ${esc(String(p.revisadoSha || '').slice(0, 9))} · ${p.rodou ? 'rodando provas' : 'só leitura'}${p.ms ? ' · ' + Math.round(p.ms / 1000) + ' s' : ''}${p.comentadoEm ? ' · comentado no PR' : ''}</p>` : ''}
+      ${p.revisadoEm ? `<p class="cmdhint">Revisado ${typeof cmdHa === 'function' ? cmdHa(p.revisadoEm) : ''} · commit ${esc(String(p.revisadoSha || '').slice(0, 9))} · ${p.rodou ? 'rodando provas' : 'só leitura'}${p.ms ? ' · ' + Math.round(p.ms / 1000) + ' s' : ''}${p.comentadoEm ? ' · comentado no PR' : ''}${vgAutoTx(p) ? ' · ' + esc(vgAutoTx(p)) + ' (automático)' : ''}</p>` : ''}
+      ${p.autoErro ? `<p class="vgnota bad">O automático não conseguiu publicar no PR: ${esc(p.autoErro)}</p>` : ''}
       ${VG.rascunho[k] !== undefined ? `<div class="vgcom"><span class="cmdhint">Este é o texto que vai pro PR, em seu nome. Confira e edite antes de enviar.</span><textarea class="in" data-vgtexto="${escA(k)}" rows="10">${esc(VG.rascunho[k])}</textarea>
         <div class="vgacts"><button type="button" class="btn sm primary" data-vgenvia="${escA(k)}">Comentar no PR</button><button type="button" class="btn sm quiet" data-vgcancela="${escA(k)}">cancelar</button></div></div>`
       : `<div class="vgacts">
@@ -345,7 +371,7 @@ function vgPrHtml(p) {
     <div class="vgpr-l"><input type="checkbox" class="vgpr-c" data-vgsel="${escA(k)}"${VG.sel[k] ? ' checked' : ''} aria-label="marcar o PR #${p.number} de ${escA(p.slug)}">
     <button type="button" class="vgpr-h" data-vgabre="${escA(k)}" aria-expanded="${aberto}">
       <span class="vgnum mono">#${p.number}</span>
-      <span class="vgpr-t"><b>${esc(p.title || '')}</b><small>${esc(p.slug)} · ${esc(p.autor || '?')} → ${esc(p.base || '')}${cfg.rodar ? '' : ' · só leitura'}</small></span>
+      <span class="vgpr-t"><b>${esc(p.title || '')}</b><small>${esc(p.slug)} · ${esc(p.autor || '?')} → ${esc(p.base || '')}${cfg.rodar ? '' : ' · só leitura'}${vgAutoTx(p) ? ' · ' + esc(vgAutoTx(p)) : ''}</small></span>
       <span class="vgselo t-${s.tom}">${rev ? '<span class="pltyping"><i></i><i></i><i></i></span> ' + esc(rod.agora || 'revisando…') : esc(p.naVez ? 'esperando uma vaga' : s.tx)}</span>
     </button></div>${corpo}</article>`;
 }
@@ -358,7 +384,7 @@ function vgHtml() {
   const feitos = vgFeitosHoje();
   return `<div class="vgpg">
     <header class="vgh">
-      <div><h1>Vigia de PRs</h1><p>Um agente confere os PRs abertos dos repositórios que você escolher e procura brecha de segurança, código mal escrito e função usada do jeito errado. Nada é comentado no GitHub sem o seu clique.</p></div>
+      <div><h1>Vigia de PRs</h1><p>Um agente confere os PRs abertos dos repositórios que você escolher e procura brecha de segurança, código mal escrito e função usada do jeito errado. Nada é comentado no GitHub sem o seu clique — a não ser nos repositórios em que você ligar "comentar" ou "aprovar sozinho".</p></div>
       <div class="vgh-a">
         <label class="vgtg" title="Desligado, ele só confere quando você clica"><input type="checkbox" id="vgLigado"${VG.cfg.ligado === false ? '' : ' checked'}> conferir sozinho a cada <select class="in" id="vgCada">${[5, 10, 15, 30, 60].map(m => `<option value="${m}"${+VG.cfg.cadaMin === m ? ' selected' : ''}>${m} min</option>`).join('')}</select></label>
         ${nRod || nEsp ? `<button type="button" class="btn sm" id="vgPara">${(typeof IC !== 'undefined' && IC.stop) || ''} parar as revisões</button>` : ''}
@@ -451,6 +477,16 @@ function vgChange(e) {
   if (d.vgsel) { if (t.checked) VG.sel[d.vgsel] = true; else delete VG.sel[d.vgsel]; return vgPaint(); }
   if (t.id === 'vgCada') { VG.cfg.cadaMin = +t.value || 10; return vgSalva(); }
   if (d.vgativo !== undefined) { VG.cfg.repos[+d.vgativo].ativo = t.checked; return vgSalva(); }
+  if (d.vgauto !== undefined) {
+    const r = VG.cfg.repos[+d.vgauto], quer = t.value, antes = r.auto || '';
+    if (!quer) { r.auto = ''; return vgSalva(); }
+    t.value = antes;
+    const aprova = quer === 'aprovar';
+    askYes('Deixar o Vigia ' + (aprova ? 'COMENTAR e APROVAR' : 'COMENTAR') + ' sozinho os PRs de ' + r.slug + ', em seu nome?\n\n' +
+      (aprova ? '• Sem achado (ou só achado baixo): ele APROVA o PR — e essa aprovação conta nas regras de merge do repositório.\n• Com achado crítico, alto ou médio: ele comenta os achados e NÃO aprova.\n' : '• Com achado: ele comenta os achados no PR. Sem achado, não escreve nada.\n') +
+      '• Vale só pro commit que ele revisou, uma vez por commit. PR seu o GitHub não deixa aprovar.\n\nÉ uma IA: pode deixar passar um problema, e um PR mal-intencionado pode tentar enganá-la. Quem acompanha o PR é avisado pelo GitHub a cada comentário.').then(ok => { if (ok) { r.auto = quer; vgSalva(); } else vgPaint(); });
+    return;
+  }
   if (d.vgrodar !== undefined) {
     const r = VG.cfg.repos[+d.vgrodar];
     if (!t.checked) { r.rodar = false; return vgSalva(); }

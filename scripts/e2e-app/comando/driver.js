@@ -346,6 +346,16 @@ try{
     /* rodar provas: ligar pede confirmação explicando o risco */
     let aviso=''; askYes=async(m)=>{ aviso=m; return false; }; const cb=pg.querySelector('[data-vgrodar="0"]'); cb.checked=true; cb.dispatchEvent(new Event('change', { bubbles:true })); await sleep(300); askYes=askOrig;
     await ok('vigia: ligar "rodar provas" avisa que é código de terceiros rodando na máquina, e o "não" mantém desligado', /EXECUTAR código dos PRs/.test(aviso) && /confia em quem abre PR/.test(aviso) && VG.cfg.repos[0].rodar===false, aviso.slice(0,80));
+    /* modo automático (comentar / aprovar sozinho): por repositório, desligado por padrão, e ligar pede confirmação dizendo o que ele fará */
+    { const sel0=pg.querySelector('[data-vgauto="0"]'), padrao=sel0 && sel0.value==='' && [...sel0.options].map(o=>o.value).join(',')===',comentar,aprovar';
+      let av=''; askYes=async(m)=>{ av=m; return false; }; sel0.value='aprovar'; sel0.dispatchEvent(new Event('change', { bubbles:true })); await sleep(350); const negou=(VG.cfg.repos[0].auto||'')==='' && pg.querySelector('[data-vgauto="0"]').value==='';
+      askYes=async()=>true; const s1=pg.querySelector('[data-vgauto="0"]'); s1.value='aprovar'; s1.dispatchEvent(new Event('change', { bubbles:true })); await sleep(500); askYes=askOrig; const noDisco=(await invoke('vigia_config')).repos[0].auto;
+      await ok('vigia: "comentar e aprovar sozinho" é por repositório, vem desligado, avisa o que faz antes de ligar (o "não" mantém desligado) e fica guardado', padrao && negou && /COMENTAR e APROVAR sozinho os PRs de minha-org\/loja-web/.test(av) && /NÃO aprova/.test(av) && /conta nas regras de merge/.test(av) && /pode tentar enganá-la/.test(av) && noDisco==='aprovar', 'padrao='+padrao+' negou='+negou+' disco='+noDisco+' | '+av.slice(0,70));
+      /* com o automático ligado, um PR que o motor não tem guardado: o erro aparece no cartão e nada quebra */
+      const pz={ slug:'minha-org/loja-web', number:12, estado:'pronto', achados:[], revisadoSha:'111' }; await vgAuto(pz); await sleep(200); const c12=VG.prs.find(x=>x.number===12);
+      await ok('vigia: se o automático não consegue publicar, o motivo fica no cartão do PR (não some em silêncio)', !!c12 && /não está mais na lista/.test(c12.autoErro||''), String(c12 && c12.autoErro).slice(0,100)); delete c12.autoErro;
+      const s2=pg.querySelector('[data-vgauto="0"]'); s2.value=''; s2.dispatchEvent(new Event('change', { bubbles:true })); await sleep(400);
+      await ok('vigia: voltar pra "só me avisar" desliga sem perguntar', (await invoke('vigia_config')).repos[0].auto===''); VG.html=''; vgPaint(); await sleep(150); }
     /* vários PRs (09/12): marcar, pesquisar, filtrar, revisar em fila de 4, relatório e PR mergeado saindo */
     const cardsN=()=>pg.querySelectorAll('.vgpr').length, digita=async(v)=>{ const q=document.getElementById('vgBusca'); q.focus(); q.value=v; q.dispatchEvent(new Event('input', { bubbles:true })); await sleep(200); };
     await digita('carrinho'); const b1=cardsN(), foco1=document.activeElement && document.activeElement.id; await digita('#31'); const b2=cardsN(), t2=pg.querySelector('.vgpr').textContent; await digita('minha-org/loja-web#12'); const b3=cardsN(); await digita('nada disso existe'); const b4=cardsN(), vazio=/Nenhum PR bate com a pesquisa/.test(pg.textContent); await digita('');

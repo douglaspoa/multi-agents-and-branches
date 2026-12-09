@@ -14,6 +14,7 @@
 
 .vgrepo{display:flex;align-items:center;gap:14px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);flex-wrap:wrap}
 .vgrepo.off{opacity:.6}
+.vgrepo .vgtg select.in{max-width:210px}
 .vgrepo-n{flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px}
 .vgrepo-n small{color:var(--muted);font-size:var(--fs-xs)}
 .vgadd{display:flex;gap:8px}
