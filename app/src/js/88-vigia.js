@@ -9,7 +9,6 @@
 // @vigia-puro-inicio
 const VG_GRAV = { critica: 'crítica', alta: 'alta', media: 'média', baixa: 'baixa' };
 const VG_TIPO = { seguranca: 'segurança', qualidade: 'qualidade', 'uso-indevido': 'uso indevido' };
-const VG_TETO_DIA = 20;
 const VG_AUTO = { '': 'só me avisar', comentar: 'comentar sozinho', aprovar: 'comentar e aprovar sozinho' };
 const VG_AVAL = { arriscada: 'arriscada', 'sem-justificativa': 'sem explicação', 'faz-sentido': 'faz sentido' };
 const VG_VAGAS = 4; /* revisões ao mesmo tempo (o motor tem as mesmas 4 vagas) */
@@ -80,10 +79,10 @@ function vgSelo(p) {
   return { tx: c.total + (c.total === 1 ? ' achado' : ' achados') + ' · pior: ' + VG_GRAV[pior], tom: (pior === 'critica' || pior === 'alta') ? 'bad' : 'warn' };
 }
 
-/** Os PRs que o Vigia deve revisar agora, do mais antigo pro mais novo, respeitando o teto do dia. Puro. */
-function vgFila(prs, feitosHoje, teto) {
-  const resta = Math.max(0, (teto || VG_TETO_DIA) - (feitosHoje || 0));
-  return (prs || []).filter(p => p && p.estado === 'fila').sort((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || ''))).slice(0, resta);
+/** Os PRs que o Vigia deve revisar agora: todos os que esperam, do mais antigo pro mais novo. Puro.
+ *  Sem teto por dia (10/12, pedido do dono): o limite é só o das vagas — até 4 revisões ao mesmo tempo. */
+function vgFila(prs) {
+  return (prs || []).filter(p => p && p.estado === 'fila').sort((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || '')));
 }
 
 /** O comentário que vai pro PR (markdown), com os achados que a pessoa deixou marcados. Puro. */
@@ -251,12 +250,9 @@ async function vgConferir(manual) {
     const r = await invokeQuiet('vigia_varrer');
     VG.prs = (r && r.prs) || []; VG.erros = (r && r.erros) || []; VG.quando = Date.now();
     vgSairam((r && r.sairam) || []);
-    const autos = VG.espera.filter(e => !e.manual).length + Object.values(VG.rodando).filter(x => !x.manual).length;
     const cand = VG.prs.filter(p => p.estado === 'fila' && !VG.rodando[vgChave(p)] && !VG.espera.some(e => e.k === vgChave(p)));
-    const fila = vgFila(cand, vgFeitosHoje() + autos, VG_TETO_DIA);
-    const espera = cand.length - fila.length;
-    VG.msg = espera > 0 ? ('Cheguei ao teto de ' + VG_TETO_DIA + ' revisões automáticas por dia — ' + espera + (espera === 1 ? ' PR espera' : ' PRs esperam') + ' até amanhã (ou marque e revise agora).') : '';
-    vgEnfileira(fila.map(vgChave), false);
+    VG.msg = '';
+    vgEnfileira(vgFila(cand).map(vgChave), false);
   } catch (e) {
     VG.msg = 'Não consegui conferir os PRs: ' + vgErro(e);
   }
@@ -524,7 +520,7 @@ function vgHtml() {
       ${falta.length ? `<div class="vgsug"><span class="cmdhint">Dos seus projetos:</span>${falta.map(s => `<button type="button" class="cmdchip" data-vgsug="${escA(s)}">+ ${esc(s)}</button>`).join('')}</div>` : ''}
       <p class="cmdhint">"Rodar provas" deixa o agente executar código do PR numa pasta isolada pra confirmar cada suspeita. Sem isso ele só lê, e tudo sai como suspeita.</p>
     </section>
-    <section class="vgsec"><h2>Pull requests <small>${total ? total + ' abertos' + (prs.length !== total ? ' · mostrando ' + prs.length : '') + ' · ' + feitos + ' de ' + VG_TETO_DIA + ' revisões automáticas hoje' : ''}${nRod || nEsp ? ' · revisando ' + nRod + ' de ' + VG_VAGAS + (nEsp ? ', ' + nEsp + ' na espera' : '') : ''}</small></h2>
+    <section class="vgsec"><h2>Pull requests <small>${total ? total + ' abertos' + (prs.length !== total ? ' · mostrando ' + prs.length : '') + ' · ' + feitos + (feitos === 1 ? ' revisão automática hoje' : ' revisões automáticas hoje') : ''}${nRod || nEsp ? ' · revisando ' + nRod + ' de ' + VG_VAGAS + (nEsp ? ', ' + nEsp + ' na espera' : '') : ''}</small></h2>
       ${total ? `<div class="vgbar">
         <label class="vgtg vgbar-t" title="Marcar todos os PRs que estão aparecendo"><input type="checkbox" id="vgTodos"${todosVis ? ' checked' : ''}${prs.length ? '' : ' disabled'}> todos</label>
         <input class="in vgbar-q" id="vgBusca" type="search" value="${escA(VG.busca)}" placeholder="pesquisar: número, título, autor, repositório, arquivo…" autocomplete="off" spellcheck="false" aria-label="pesquisar pull requests">

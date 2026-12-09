@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../src/js/88-vigia.js', import.meta.url), 'utf8');
-const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_TETO_DIA, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx, vgProblema, vgAlerta, vgAlertas, vgAlertaTx, vgMudancasMd, vgFiltra, vgBusca, vgFeitosFiltra, vgFeitoTx };')();
+const V = new Function(src.slice(src.indexOf('// @vigia-puro-inicio'), src.indexOf('// @vigia-puro-fim')) + '\nreturn { vgConta, vgSelo, vgFila, vgComentario, vgPedidoTarefa, vgSlug, VG_VAGAS, vgBusca, vgFiltra, vgCabem, vgRelatorio, vgRelNome, vgOrdena, vgAutoTx, vgProblema, vgAlerta, vgAlertas, vgAlertaTx, vgMudancasMd, vgFiltra, vgBusca, vgFeitosFiltra, vgFeitoTx };')();
 const A = [
   { gravidade: 'critica', tipo: 'seguranca', titulo: 'SQL montado com texto do usuário', arquivo: 'src/pedidos.ts', linha: 42, explicacao: 'O filtro entra direto na consulta.', confirmado: true, prova: 'node .vigia-prova/sql.js → devolveu pedidos de outro cliente', correcao: 'Use parâmetros ($1).' },
   { gravidade: 'media', tipo: 'qualidade', titulo: 'Erro engolido no catch', arquivo: 'src/frete.ts', linha: 10, explicacao: 'O catch vazio esconde a falha.', confirmado: false, prova: '', correcao: 'Propague o erro.' },
@@ -21,12 +21,12 @@ test('contagem e selo de um PR', () => {
   assert.equal(V.vgSelo({ estado: 'erro' }).tom, 'bad');
 });
 
-test('fila: só o que espera revisão, do mais antigo pro mais novo, até o teto do dia', () => {
+test('fila: tudo o que espera revisão, do mais antigo pro mais novo — sem teto por dia', () => {
   const prs = [{ number: 1, estado: 'pronto' }, { number: 2, estado: 'fila', updatedAt: '2026-12-09T12:00:00Z' }, { number: 3, estado: 'fila', updatedAt: '2026-12-09T09:00:00Z' }, { number: 4, estado: 'rascunho' }, { number: 5, estado: 'erro' }];
-  assert.deepEqual(V.vgFila(prs, 0, 20).map(p => p.number), [3, 2]);
-  assert.deepEqual(V.vgFila(prs, 19, 20).map(p => p.number), [3], 'só cabe mais uma hoje');
-  assert.deepEqual(V.vgFila(prs, 20, 20), [], 'teto do dia: erro e rascunho nunca entram, e nada mais roda');
-  assert.equal(V.VG_TETO_DIA, 20);
+  assert.deepEqual(V.vgFila(prs).map(p => p.number), [3, 2], 'erro e rascunho nunca entram');
+  const muitos = Array.from({ length: 60 }, (_, k) => ({ number: k + 1, estado: 'fila', updatedAt: '2026-12-09T' + String(k % 24).padStart(2, '0') + ':00:00Z' }));
+  assert.equal(V.vgFila(muitos).length, 60, 'os 60 entram: não existe mais limite por dia');
+  assert.ok(!/VG_TETO_DIA|teto de \d+ revis/.test(src), 'o teto saiu do código');
 });
 
 test('comentário pro PR: só os achados marcados, prova só quando rodou, e o aviso de conferir', () => {
@@ -115,10 +115,10 @@ test('fila: 6 PRs marcados → 4 começam, cada um numa vaga; quando um termina,
   for (const k of ['o/r#3', 'o/r#4', 'o/r#5', 'o/r#6']) f.pend[k].ok({ slug: 'o/r', number: +k.split('#')[1], estado: 'pronto', achados: [] });
   await tique(); await tique();
   assert.deepEqual(f.VG.rodando, {}); assert.equal(f.VG.espera.length, 0); assert.equal(f.pico(), 4, 'o máximo ao mesmo tempo foi 4');
-  assert.ok(!f.log.includes('conta'), 'revisão pedida pela pessoa não gasta o teto automático do dia');
+  assert.ok(!f.log.includes('conta'), 'revisão pedida pela pessoa não entra na conta das automáticas do dia');
 });
 
-test('fila: o mesmo PR não entra duas vezes; parar esvazia a espera; PR mergeado no meio some; automático conta no teto', async () => {
+test('fila: o mesmo PR não entra duas vezes; parar esvazia a espera; PR mergeado no meio some; a automática entra na conta do dia', async () => {
   const prs = SEIS(), f = fila(prs);
   assert.equal(f.vgEnfileira(['o/r#1', 'o/r#1', 'o/r#99'], false), 1, 'repetido e inexistente ficam de fora'); await tique();
   assert.equal(f.vgEnfileira(['o/r#1'], true), 0, 'já está rodando');
