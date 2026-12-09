@@ -311,6 +311,45 @@ try{
         if(f) ruins.push(o+'['+v+']'); await R('VR '+(f?'⚑ '+f:'')+o+' ['+v+'] → '+r.replace(/\n/g,' ⏎ ').slice(0,170)); cmdMsgs().splice(n0); CMD.sel=null; CMD.view=''; } }
     clearInterval(vigia); { const i=state.tasks.indexOf(enc); if(i>=0) state.tasks.splice(i,1); } cmdPaint(true);
     await ok('varredura do ver em alvo ruim: '+n+' leituras sem nenhum alerta', !ruins.length, ruins.join(', ')||'nenhum'); }
+  /* ═══ VIGIA DE PRs (09/12): a aba, a lista de repositórios, os PRs e os achados. O GitHub de verdade não entra aqui (a
+     build de teste não tem conta ligada): os PRs são postos na tela pra conferir o desenho e os botões. */
+  { openTab('vigia'); await until(()=>document.querySelector('#vigiaPage .vgpg') && VG.carregado, 15000); await sleep(300);
+    const pg=document.getElementById('vigiaPage');
+    await ok('vigia: a aba abre pela lateral, vazia e explicando o que faz', !!document.getElementById('vigiaBtn') && /Nenhum repositório ainda/.test(pg.textContent) && /Nada é comentado no GitHub sem o seu clique/.test(pg.textContent), pg.textContent.replace(/\s+/g,' ').slice(0,120));
+    const i=document.getElementById('vgNovo'); i.value='isso não é um repositório'; document.getElementById('vgAdd').requestSubmit(); await sleep(300);
+    await ok('vigia: texto que não é repositório é recusado antes de ir pro GitHub', (VG.cfg.repos||[]).length===0);
+    /* a configuração grava e volta saneada: repetido sai, "rodar provas" nasce desligado */
+    VG.cfg.repos=[{ slug:'minha-org/loja-web' }, { slug:'MINHA-ORG/LOJA-WEB' }, { slug:'minha-org/loja-api', rodar:true }, { slug:'ruim' }]; await vgSalva(); const lido=await invoke('vigia_config');
+    await ok('vigia: a lista de repositórios é guardada no disco e volta limpa', lido.repos.length===2 && lido.repos[0].rodar===false && lido.repos[1].rodar===true && lido.cadaMin===10, JSON.stringify(lido).slice(0,200));
+    VG.prs=[
+      { slug:'minha-org/loja-api', number:31, title:'Relatórios por cliente e webhook', url:'https://example.com/minha-org/loja-api/pull/31', autor:'ana', base:'main', headSha:'abcdef1234567', revisadoSha:'abcdef1234567', revisadoEm:Date.now()-5*60000, rodou:true, ms:89000, estado:'pronto', updatedAt:'2026-12-09T12:00:00Z',
+        resumo:'O PR adiciona listagem e download de relatórios por cliente. Tem duas falhas graves de segurança.',
+        achados:[{ gravidade:'critica', tipo:'seguranca', titulo:"Injeção de comando via parâmetro 'cliente' em listar()", arquivo:'src/relatorios.js', linha:9, explicacao:'O nome do cliente vem da URL e entra direto no comando do sistema.', confirmado:true, prova:"node .vigia-prova/prova_cmdi.js\narquivo marcador criado pela injeção? true", correcao:'Use `execFile` com a lista de argumentos, ou `fs.readdir`.' },
+          { gravidade:'media', tipo:'seguranca', titulo:'Comparação de token não é segura contra tempo', arquivo:'src/relatorios.js', linha:18, explicacao:'`===` vaza o tamanho do prefixo certo.', confirmado:false, prova:'', correcao:'Use `crypto.timingSafeEqual`.' }] },
+      { slug:'minha-org/loja-web', number:12, title:'Ajuste no rodapé', url:'https://example.com/minha-org/loja-web/pull/12', autor:'bruno', base:'main', headSha:'111', revisadoSha:'111', revisadoEm:Date.now()-60*60000, estado:'pronto', achados:[], resumo:'Só troca texto do rodapé.', updatedAt:'2026-12-09T10:00:00Z' },
+      { slug:'minha-org/loja-web', number:14, title:'Carrinho novo', url:'https://example.com/minha-org/loja-web/pull/14', autor:'ana', base:'main', headSha:'222', estado:'fila', updatedAt:'2026-12-09T11:00:00Z' },
+      { slug:'minha-org/loja-web', number:15, title:'Rascunho do checkout', autor:'ana', base:'main', headSha:'333', estado:'rascunho', rascunho:true, updatedAt:'2026-12-09T09:00:00Z' }];
+    VG.aberto={ 'minha-org/loja-api#31':true }; VG.html=''; vgPaint(); await sleep(300);
+    const cards=[...pg.querySelectorAll('.vgpr')], t=pg.textContent.replace(/\s+/g,' ');
+    await ok('vigia: os PRs aparecem com o selo certo, o mais grave primeiro', cards.length===4 && /#31/.test(cards[0].textContent) && /2 achados · pior: crítica/.test(t) && /nada encontrado/.test(t) && /na fila/.test(t) && /rascunho — espera ficar pronto/.test(t), cards.map(c=>c.querySelector('.vgselo').textContent).join(' | '));
+    await ok('vigia: o achado mostra gravidade, arquivo e linha, se foi provado, a prova e a correção', /provado/.test(t) && /suspeita/.test(t) && /src\/relatorios\.js:9/.test(t) && /arquivo marcador criado pela injeção\? true/.test(t) && /Como corrigir/.test(t) && /só leitura|rodando provas/.test(t));
+    await sleep(200); await R('SHOT vigia'); await sleep(500);
+    /* comentar: abre o texto pra conferir, só com os achados marcados; nada vai pro GitHub sem o "sim" */
+    pg.querySelector('[data-vgmarca][data-i="1"]').click(); await sleep(100); pg.querySelector('[data-vgcomenta]').click(); await sleep(300);
+    const ta=pg.querySelector('[data-vgtexto]'), temBtn=!!pg.querySelector('[data-vgenvia]');
+    await ok('vigia: "Comentar no PR" mostra o texto pra conferir antes, só com o que ficou marcado', !!ta && temBtn && /Injeção de comando/.test(ta.value) && !/Comparação de token/.test(ta.value) && /pode haver falso positivo/.test(ta.value), ta?ta.value.slice(0,120).replace(/\n/g,' ⏎ '):'sem texto');
+    await R('SHOT vigia-comentar'); await sleep(400);
+    let pediu='', chamou=0; const askOrig=askYes, invOrig=window.__TAURI__.core.invoke; askYes=async(m)=>{ pediu=m; return false; };
+    pg.querySelector('[data-vgenvia]').click(); await sleep(400); askYes=askOrig;
+    await ok('vigia: enviar o comentário pede a confirmação da pessoa, e o "não" não manda nada', /Comentar no PR #31 de minha-org\/loja-api, em seu nome\?/.test(pediu) && !VG.prs[0].comentadoEm, pediu.slice(0,90));
+    pg.querySelector('[data-vgcancela]').click(); await sleep(200);
+    /* rodar provas: ligar pede confirmação explicando o risco */
+    let aviso=''; askYes=async(m)=>{ aviso=m; return false; }; const cb=pg.querySelector('[data-vgrodar="0"]'); cb.checked=true; cb.dispatchEvent(new Event('change', { bubbles:true })); await sleep(300); askYes=askOrig;
+    await ok('vigia: ligar "rodar provas" avisa que é código de terceiros rodando na máquina, e o "não" mantém desligado', /EXECUTAR código dos PRs/.test(aviso) && /confia em quem abre PR/.test(aviso) && VG.cfg.repos[0].rodar===false, aviso.slice(0,80));
+    /* criar tarefa: leva o pedido pronto pro Comando, sem criar nada sozinho */
+    pg.querySelector('[data-vgtarefa]').click(); await until(()=>document.getElementById('cmdQ') && /Vigia achou no PR #31/.test(document.getElementById('cmdQ').value), 6000);
+    const q=document.getElementById('cmdQ'); await ok('vigia: "Criar tarefa pra corrigir" leva o pedido pronto pro Comando', /no projeto loja-api/.test(q.value) && /Injeção de comando/.test(q.value), q.value.slice(0,120)); q.value='';
+    VG.cfg.repos=[]; await vgSalva(); VG.prs=[]; }
 }catch(e){ await R('ERRO roteiro '+String((e&&e.message)||e).slice(0,200)+' · '+String((e&&e.stack)||'').replace(/\n/g,' ← ').slice(0,300)); } // no WebKit a pilha não traz a mensagem
 await R('FIM');
 })();

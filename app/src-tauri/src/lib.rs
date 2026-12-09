@@ -48,6 +48,7 @@ mod term_hist;
 #[cfg(test)]
 mod pty_e2e;
 mod usage_ledger;
+mod vigia;
 mod task_code;
 mod prototipo_ia;
 mod quadro_ia;
@@ -12545,6 +12546,15 @@ pub fn run() {
             comando_log,
             comando_portavoz,
             comando_agente,
+            vigia::vigia_config,
+            vigia::vigia_config_salvar,
+            vigia::vigia_repo_conferir,
+            vigia::vigia_slugs,
+            vigia::vigia_listar,
+            vigia::vigia_varrer,
+            vigia::vigia_revisar,
+            vigia::vigia_parar,
+            vigia::vigia_comentar,
             comando_anexos,
             comando_agente_stop,
             comando_ponte_ler,
