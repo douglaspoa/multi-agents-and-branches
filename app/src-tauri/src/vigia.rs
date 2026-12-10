@@ -608,13 +608,21 @@ pub(crate) fn publica(reg: &serde_json::Value, auto: &str, corpo: &str, sha: &st
     if vivo.get("headRefOid").and_then(|x| x.as_str()) != Some(sha) { return nada("o PR recebeu commit novo depois da revisão"); }
     if vivo.get("isDraft").and_then(|b| b.as_bool()) == Some(true) { return nada("o PR voltou a ser rascunho"); }
     let curto: String = sha.chars().take(9).collect();
-    let texto = if corpo.trim().len() >= 10 && !achados.is_empty() { corpo.trim().chars().take(60000).collect::<String>() } else { format!("Revisão automática do Vigia de PRs (Starfork): não encontrei brecha de segurança, código mal escrito nem função usada do jeito errado no commit `{curto}`.\n\n_Revisão feita por IA — não substitui a revisão de uma pessoa._") };
+    // o texto: quem só COMENTA (achado, ou regra que mudou sem explicação) manda o comentário montado pela tela — nunca o "não encontrei nada".
+    // O texto pronto de "nada encontrado" só vale pra APROVAÇÃO sem achado nenhum.
+    let tem_corpo = corpo.trim().len() >= 10;
+    let texto = if o_que != "aprovar" || !achados.is_empty() {
+        if !tem_corpo { return nada("não havia texto pra comentar"); }
+        corpo.trim().chars().take(60000).collect::<String>()
+    } else { format!("Aprovado pelo Vigia de PRs (Starfork): não encontrei brecha de segurança, código mal escrito nem função usada do jeito errado no commit `{curto}`.\n\n_Revisão feita por IA — não substitui a revisão de uma pessoa._") };
     let arq = std::env::temp_dir().join(format!("starfork-vigia-auto-{}-{n}.md", std::process::id()));
     std::fs::write(&arq, &texto).map_err(|e| e.to_string())?;
     let manda = |evento: &str| gh(&["api".into(), "--method".into(), "POST".into(), format!("repos/{slug}/pulls/{n}/reviews"), "-f".into(), format!("commit_id={sha}"), "-f".into(), format!("event={evento}"), "-F".into(), format!("body=@{}", arq.display())]);
     let mut fez = if o_que == "aprovar" { "aprovou" } else { "comentou" };
     let mut r = manda(if o_que == "aprovar" { "APPROVE" } else { "COMMENT" });
-    let mut obs = String::new();
+    // no modo "aprovar", quando ele só comenta, o motivo fica escrito (a tela mostra "não aprovei: …")
+    let grave = achados.iter().any(|a| matches!(a.get("gravidade").and_then(|s| s.as_str()).unwrap_or(""), "critica" | "alta" | "media"));
+    let mut obs = if auto == "aprovar" && o_que == "comentar" { if grave { "há achado médio ou pior".to_string() } else { "há mudança de regra arriscada ou sem explicação — uma pessoa decide".to_string() } } else if sem_contra { "a contraprova não fechou".to_string() } else { String::new() };
     // o GitHub não deixa aprovar o próprio PR: aí sobra comentar (se houver o que dizer)
     if let Ok((false, _, e)) = &r { if o_que == "aprovar" && (e.to_lowercase().contains("your own pull request") || e.contains("422")) {
         obs = "o GitHub não deixa aprovar o próprio PR".into();
@@ -906,6 +914,31 @@ mod tests {
         assert_eq!(l["fez"], "aprovou"); assert_eq!(l["autor"], "ana"); assert_eq!(l["number"], 9); assert_eq!(l["em"], 77); assert_eq!(l["baixos"], 1); assert_eq!(l["graves"], 0); assert_eq!(l["regras"], 0); assert_eq!(l["revisaoUrl"], "https://example.com/r/1");
         assert!(feito_linha(&json!({ "slug": "o/r", "autoFez": "nada" }), 1).is_none(), "o que não foi publicado não entra");
         assert!(feito_linha(&json!({ "slug": "o/r" }), 1).is_none());
+    }
+    #[test]
+    fn quem_so_comenta_nunca_manda_o_texto_de_nada_encontrado() {
+        // caso real (10/12): PR sem achado, com UMA regra mudada sem explicação. Ele comentou "não encontrei nada" em vez de falar da regra.
+        let sha = "abcdef1234567890abcdef1234567890abcdef12";
+        let reg = json!({ "slug": "o/r", "number": 7, "estado": "pronto", "revisadoSha": sha, "achados": [], "contraprova": "feita", "mudancas": [{ "titulo": "teto", "avaliacao": "sem-justificativa" }] });
+        let mandado = std::cell::RefCell::new(Vec::<(String, String)>::new());
+        let gh = |args: &[String]| -> Result<(bool, String, String), String> {
+            if args[0] == "pr" { return Ok((true, format!("{{\"headRefOid\":\"{sha}\",\"state\":\"OPEN\",\"isDraft\":false}}"), String::new())); }
+            let ev = args.iter().find(|a| a.starts_with("event=")).cloned().unwrap_or_default();
+            let corpo = args.iter().find_map(|a| a.strip_prefix("body=@")).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+            mandado.borrow_mut().push((ev, corpo));
+            Ok((true, "{\"html_url\":\"https://example.com/r/1\"}".into(), String::new()))
+        };
+        let r = publica(&reg, "aprovar", "### Revisão do Vigia\n\nO teto mudou e ninguém explicou.", sha, &gh).unwrap();
+        assert_eq!(r["autoFez"], "comentou"); assert!(r["autoMotivo"].as_str().unwrap().contains("mudança de regra"), "a tela diz por que não aprovou");
+        { let m = mandado.borrow(); assert_eq!(m.len(), 1); assert_eq!(m[0].0, "event=COMMENT"); assert!(m[0].1.contains("O teto mudou"), "{}", m[0].1); assert!(!m[0].1.contains("não encontrei"), "{}", m[0].1); }
+        // sem texto pra comentar: não publica nada (em vez de inventar um "não encontrei")
+        mandado.borrow_mut().clear();
+        let r = publica(&reg, "aprovar", "", sha, &gh).unwrap();
+        assert_eq!(r["autoFez"], "nada"); assert!(mandado.borrow().is_empty());
+        // PR limpo de verdade: aprova, e o texto diz que aprovou
+        let mut limpo = reg.clone(); limpo["mudancas"] = json!([]);
+        let r = publica(&limpo, "aprovar", "", sha, &gh).unwrap();
+        assert_eq!(r["autoFez"], "aprovou"); { let m = mandado.borrow(); assert_eq!(m[0].0, "event=APPROVE"); assert!(m[0].1.starts_with("Aprovado pelo Vigia")); }
     }
     #[test]
     fn mudanca_de_regra_sem_explicacao_nunca_e_aprovada_sozinha() {

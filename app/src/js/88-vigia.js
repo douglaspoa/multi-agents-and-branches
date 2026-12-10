@@ -87,25 +87,50 @@ function vgFila(prs) {
   return vgOrdena((prs || []).filter(p => p && p.estado === 'fila' && !p.meu));
 }
 
-/** O comentário que vai pro PR (markdown), com os achados que a pessoa deixou marcados. Puro. */
+/** O comentário que vai pro PR (markdown), com os achados que a pessoa deixou marcados. Puro.
+ *  Curto e direto (10/12): o veredito em 1–2 frases, depois cada ponto com UMA frase simples, onde fica e como corrigir.
+ *  O caminho técnico e a prova ficam recolhidos ("Detalhe técnico"); os achados baixos, juntos e recolhidos no fim. */
 function vgComentario(p, escolhidos) {
   const L = (p.achados || []).filter((a, i) => !escolhidos || escolhidos.includes(i));
   const M = (p.mudancas || []).filter(m => m.avaliacao !== 'faz-sentido');
   if (!L.length && !M.length) return '';
-  const linhas = ['### Revisão do Vigia de PRs (Starfork)', ''];
-  if (p.resumo) linhas.push(String(p.resumo).trim(), '');
-  linhas.push(...vgMudancasMd(M, '**Mudanças de regra que pedem explicação**'));
-  L.forEach((a, i) => {
-    linhas.push('**' + (i + 1) + '. [' + (VG_GRAV[a.gravidade] || a.gravidade) + ' · ' + (VG_TIPO[a.tipo] || a.tipo) + '] ' + a.titulo + '**');
-    if (a.arquivo) linhas.push('`' + a.arquivo + (a.linha ? ':' + a.linha : '') + '`');
-    if (a.explicacao) linhas.push('', a.explicacao);
-    if (a.confirmado && a.prova) linhas.push('', '<details><summary>Prova que rodou</summary>', '', '```', String(a.prova).slice(0, 1800), '```', '</details>');
-    else linhas.push('', '_Suspeita lida no código — não foi executada._');
-    if (a.correcao) linhas.push('', '**Como corrigir:** ' + a.correcao);
-    linhas.push('');
-  });
-  linhas.push('---', '_Revisão automática do commit `' + String(p.revisadoSha || p.headSha || '').slice(0, 9) + '`. Confira antes de agir: pode haver falso positivo._');
-  return linhas.join('\n');
+  const um = t => String(t || '').replace(/\s+/g, ' ').trim(), corta = (t, n) => { const x = um(t); return x.length > n ? x.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : x; };
+  const onde = a => a.arquivo ? ' — `' + a.arquivo + (a.linha ? ':' + a.linha : '') + '`' : '';
+  const fortes = L.filter(a => a.gravidade !== 'baixa'), baixos = L.filter(a => a.gravidade === 'baixa');
+  const o = ['### Revisão do Vigia de PRs', ''];
+  const partes = [];
+  if (fortes.length) partes.push(fortes.length + (fortes.length === 1 ? ' problema pra corrigir' : ' problemas pra corrigir'));
+  if (M.length) partes.push(M.length + (M.length === 1 ? ' mudança de regra pra explicar' : ' mudanças de regra pra explicar'));
+  if (baixos.length) partes.push(baixos.length + (baixos.length === 1 ? ' detalhe pequeno' : ' detalhes pequenos'));
+  o.push('**Em resumo:** ' + partes.join(' · ') + '.' + (p.veredito ? ' ' + corta(p.veredito, 320) : ''), '');
+  if (M.length) {
+    o.push('#### Regras que mudaram — pode explicar o motivo?', '');
+    M.forEach(m => {
+      o.push('- **' + um(m.titulo) + '**' + (m.antes || m.depois ? ': era _' + um(m.antes || '?') + '_, virou _' + um(m.depois || '?') + '_' : '') + (m.arquivo ? ' (`' + m.arquivo + (m.linha ? ':' + m.linha : '') + '`)' : '') + '.');
+      o.push('  ' + (m.avaliacao === 'arriscada' ? 'Isso afrouxa uma proteção ou muda o resultado pra quem já usa. ' : '') + (m.motivo ? 'O motivo dado foi: ' + corta(m.motivo, 200) : 'Não achei o motivo na descrição nem nos commits.') + (m.porque ? ' ' + corta(m.porque, 240) : ''));
+    });
+    o.push('');
+  }
+  if (fortes.length) {
+    o.push('#### O que corrigir', '');
+    fortes.forEach((a, i) => {
+      o.push('**' + (i + 1) + '. ' + um(a.titulo) + '** (' + (VG_GRAV[a.gravidade] || a.gravidade) + ')' + onde(a));
+      const f = vgFrase(a).frase; if (f) o.push(f);
+      if (a.correcao) o.push('', '**Como corrigir:** ' + String(a.correcao).trim());
+      const det = [];
+      if (a.explicacao && um(a.explicacao) !== f) det.push(String(a.explicacao).trim());
+      if (a.prova) det.push((a.confirmado ? 'Prova que rodou:' : 'O que foi observado:') + '\n\n```\n' + String(a.prova).slice(0, 1800) + '\n```');
+      else det.push('_Lido no código — não foi executado._');
+      o.push('', '<details><summary>Detalhe técnico' + (a.confirmado ? ' e a prova' : '') + '</summary>', '', det.join('\n\n'), '', '</details>', '');
+    });
+  }
+  if (baixos.length) {
+    o.push('<details><summary>' + (baixos.length === 1 ? '1 detalhe pequeno (não impede o merge)' : baixos.length + ' detalhes pequenos (não impedem o merge)') + '</summary>', '');
+    baixos.forEach(a => o.push('- **' + um(a.titulo) + '**' + onde(a) + (a.correcao ? ' — ' + corta(a.correcao, 200) : '')));
+    o.push('', '</details>', '');
+  }
+  o.push('---', '_Revisão automática do commit `' + String(p.revisadoSha || p.headSha || '').slice(0, 9) + '`, feita por IA. Confira antes de agir: pode haver falso positivo._');
+  return o.join('\n');
 }
 
 /** O pedido pro Comando criar a tarefa de correção. Puro. */
