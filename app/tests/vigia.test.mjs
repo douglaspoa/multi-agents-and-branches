@@ -32,11 +32,16 @@ test('fila: tudo o que espera revisão, do número maior pro menor — sem teto 
 
 test('comentário pro PR: só os achados marcados, prova só quando rodou, e o aviso de conferir', () => {
   const c = V.vgComentario(PR, [0, 1]);
-  assert.match(c, /^### Revisão do Vigia de PRs/); assert.match(c, /\*\*1\. \[crítica · segurança\] SQL montado/); assert.match(c, /`src\/pedidos\.ts:42`/);
-  assert.match(c, /Prova que rodou[\s\S]*devolveu pedidos de outro cliente/); assert.match(c, /\*\*2\. \[média · qualidade\] Erro engolido/);
-  assert.match(c, /Suspeita lida no código — não foi executada/); assert.doesNotMatch(c, /Promise sem await/, 'o desmarcado não vai');
+  assert.match(c, /^### Revisão do Vigia de PRs/); assert.match(c, /\*\*Em resumo:\*\* 2 problemas pra corrigir\./); assert.match(c, /\*\*1\. SQL montado com texto do usuário\*\* \(crítica\) — `src\/pedidos\.ts:42`\nO filtro entra direto na consulta\.\n\n\*\*Como corrigir:\*\* Use parâmetros/, 'título, onde, UMA frase e a correção — nessa ordem, sem bloco técnico no meio');
+  assert.match(c, /Prova que rodou[\s\S]*devolveu pedidos de outro cliente/); assert.match(c, /\*\*2\. Erro engolido no catch\*\* \(média\)/); assert.match(c, /<details><summary>Detalhe técnico e a prova<\/summary>/, 'o detalhe técnico vai recolhido');
+  assert.match(c, /Lido no código — não foi executado/); assert.doesNotMatch(c, /Promise sem await/, 'o desmarcado não vai');
   assert.match(c, /commit `abcdef123`/); assert.match(c, /pode haver falso positivo/);
   assert.equal(V.vgComentario(PR, []), '', 'sem nada marcado não há comentário');
+  const tudo = V.vgComentario(PR, null);
+  assert.match(tudo, /2 problemas pra corrigir · 1 detalhe pequeno/); assert.match(tudo, /<summary>1 detalhe pequeno \(não impede o merge\)<\/summary>\n\n- \*\*Promise sem await\*\*/, 'achado baixo vai junto e recolhido no fim');
+  const longo = V.vgComentario(Object.assign({}, PR, { veredito: 'x '.repeat(400), achados: [Object.assign({}, A[0], { emUmaFrase: 'Dá pra ler pedidos de outro cliente.', explicacao: 'p '.repeat(900) })] }), null);
+  assert.match(longo, /\) — `src\/pedidos\.ts:42`\nDá pra ler pedidos de outro cliente\.\n/, 'a frase simples da IA vem antes de tudo');
+  assert.ok(longo.split('<details>')[0].length < 900, 'o que aparece sem abrir nada é curto, por mais longa que seja a explicação: ' + longo.split('<details>')[0].length);
 });
 
 test('pedido de tarefa pro Comando diz o projeto, o PR e cada correção', () => {
@@ -192,7 +197,7 @@ test('alertas: o mais grave primeiro; o resumo diz quantos de cada e mostra as 3
 test('mudança de regra: vai pro comentário e pro relatório com antes → depois, o que o autor disse e a avaliação', () => {
   const p = PRA(20, { resumo: 'Sobe o teto.', mudancas: [MUD('sem-justificativa'), MUD('faz-sentido', { titulo: 'Sessão 30 → 60 min', motivo: 'Chamado SUP-412', antes: '30 min', depois: '60 min', porque: 'Coerente.' })], cobertura: { alterados: 4, lidos: 4, naoVistos: [], conferido: ['rotas'] }, contraprova: 'feita', descartados: [{ titulo: 'x', motivo: 'y' }], revisadoEm: 1 });
   const c = V.vgComentario(p, null);
-  assert.match(c, /Mudanças de regra que pedem explicação/); assert.match(c, /Teto de exportação.*sem explicação/); assert.match(c, /Antes: 1\.000 linhas → Depois: 100\.000 linhas/); assert.match(c, /O autor disse: _nada/);
+  assert.match(c, /Regras que mudaram — pode explicar o motivo\?/); assert.match(c, /1 mudança de regra pra explicar/); assert.match(c, /\*\*Teto de exportação\*\*: era _1\.000 linhas_, virou _100\.000 linhas_/); assert.match(c, /Não achei o motivo na descrição nem nos commits/); assert.doesNotMatch(c, /não encontrei|nada encontrado/i, 'comentário de regra nunca diz que não achou nada');
   assert.ok(!/Sessão 30/.test(c), 'a mudança que faz sentido não vai pro comentário no PR');
   assert.equal(V.vgComentario(PRA(21, { mudancas: [MUD('faz-sentido')] }), null), '', 'nada a dizer → sem comentário');
   const r = V.vgRelatorio([p], {}, '09/12/2026 10:00');
