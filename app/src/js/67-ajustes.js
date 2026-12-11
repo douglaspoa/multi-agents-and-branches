@@ -465,6 +465,7 @@ function ajRenderModo(host){
     +ajRow('Terminal vivo ao abrir a tarefa', 'Abrir uma tarefa parada retoma a sessão no terminal, pronta pra digitar. Não gasta nada até você mandar algo.', ajSw('cfgTermAuto', true, 'retomar sozinho'))
     +ajRow('Revisor automático no terminal', 'Quando a equipe tem revisor, ele entra no MESMO terminal depois da construção (você vê e pode comentar) e devolve as mudanças pra quem constrói — até 2 rodadas, dentro do teto. Experimental: desligado, peça em Revisão / PR.', ajSw('cfgTermRev', false, 'revisor entra sozinho'))
     +ajRow('Encerrar terminal parado', 'Terminal de tarefa aberta que você não está vendo, sem nada rodando, fecha depois desse tempo. O de tarefa já integrada ou cancelada fecha em 15 min. Volta sozinho quando você abrir a tarefa.', `<select class="in" id="cfgTermIdle" aria-label="encerrar terminal parado depois de">${AJ_TERM_IDLE.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')}</select>`)
+    +(typeof conAjustesHtml==='function'?conAjustesHtml():'')
     +`</div>`;
   let loaded, stored;
   const paint=v=>host.querySelectorAll('[data-ajmode]').forEach(b=>{ const on=b.dataset.ajmode===v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
