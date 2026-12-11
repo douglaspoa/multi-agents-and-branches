@@ -1,47 +1,124 @@
 /* ===== REDESENHO "LEVE" (11/12) — camada de FORMA por cima de tudo =====
-   A cor vem só dos tokens (10-base.css). Aqui: cantos, respiro, botões, abas, lateral, cartões e o campo da conversa.
-   Ideia: menos caixas e faixas, mais ar; um único acento (verde do logo); a lateral no mesmo tom da página. */
-:root{ --r:14px; --r-sm:10px; --r-xs:7px; }
+   A cor vem só dos tokens (10-base.css). Aqui mora a forma nova do app inteiro:
+   1. CASCA: o conteúdo é uma FOLHA arredondada que flutua sobre o chão; a lateral fica direto no chão, sem caixa.
+   2. LATERAL: só o essencial à vista; grupos recolhíveis; a conta vira uma fileira de ícones.
+   3. ABAS: texto com um traço verde embaixo da ativa (sem caixinhas).
+   4. BOTÕES: pílulas — o principal é verde cheio, o resto é um fundo suave sem borda.
+   5. TAREFA: as etapas são uma linha do tempo; o terminal é uma JANELA escura arredondada, com barra de título.
+   6. TÍTULOS grandes e mais ar entre os blocos. */
+:root{ --r:16px; --r-sm:11px; --r-xs:8px; --folha:18px; --vao:8px; }
 
-/* botões: sem sombra, canto mais redondo, mais altos; o principal é tinta cheia */
-.btn{border:1px solid var(--border);border-radius:var(--r-sm);box-shadow:none;padding:7px 13px;transition:background .12s,border-color .12s}
-.btn:hover{background:var(--wash-2);border-color:var(--border-strong)}
-.btn.primary{border-color:transparent;font-weight:600}
-.btn.primary:hover{background:color-mix(in srgb,var(--primary) 88%,var(--bg));border-color:transparent}
-.in{border-radius:var(--r-sm);background:var(--surface-3)}
+/* ---------- 1. casca: folha flutuante ---------- */
+html,body,.app{background:var(--side)}
+.appmain{margin:var(--vao) var(--vao) var(--vao) max(var(--rail-w,250px),var(--vao));border:1px solid var(--border);border-radius:var(--folha);background:var(--bg);overflow:hidden;box-shadow:var(--shadow-sm)}
+.overlay.astab{left:calc(max(var(--rail-w,250px),var(--vao)) + 1px);right:calc(var(--vao) + 1px);bottom:calc(var(--vao) + 1px);border-radius:0 0 calc(var(--folha) - 1px) calc(var(--folha) - 1px)}
+html.sfpane .appmain{margin:0;border:0;border-radius:0}
+html.sfpane .overlay.astab{left:0;right:0;bottom:0;border-radius:0}
+.fw{border:0;border-radius:0;background:var(--bg)}
+.bus{background:transparent;border-top-color:transparent;color:var(--muted)}
 
-/* abas do topo: sem faixa de cor — a barra é a própria página e a aba ativa é uma pílula */
-.tabbar{background:var(--bg);border-bottom:1px solid var(--border);padding:7px 10px;gap:4px}
-.tabbar .tab{border-radius:var(--r-sm);border:1px solid transparent;padding:6px 12px}
-.tabbar .tab:hover{background:var(--wash)}
-.tabbar .tab.on{background:var(--surface-3);border-color:var(--border);box-shadow:var(--shadow-sm)}
-
-/* lateral: mesmo chão da página, rótulos discretos (sem caixa alta), item ativo como cartão claro */
-.sidebar{border-right:1px solid var(--border)}
-.sbgrp{text-transform:none;letter-spacing:0;font-weight:500;margin-top:16px}
-#sidebar .sbitem{border-radius:var(--r-sm);border-color:transparent;background:transparent}
+/* ---------- 2. lateral ---------- */
+.sidebar{background:transparent;border-right:0}
+.sbhead .brand{font-size:var(--fs-md);font-weight:700;letter-spacing:-.01em}
+#sidebar .sbprojsw{box-shadow:none;background:transparent;font-size:var(--fs-md);border-radius:var(--r-sm);font-weight:600}
+#sidebar .sbprojsw:hover{background:var(--wash-2)}
+#sidebar .sbbig{border-radius:999px;padding-top:10px;padding-bottom:10px;justify-content:center;box-shadow:var(--shadow-sm)}
+#sidebar .sbbig .kbd{display:none}
+#sbGrpTrab{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sbgrp{text-transform:none;letter-spacing:0;font-weight:600;margin-top:14px;color:var(--muted)}
+.sbgrpbtn{border-radius:var(--r-sm)}
+.sbgrpbtn:hover{background:var(--wash)}
+.sbgrpbtn[aria-expanded="false"] .sbchev{transform:rotate(-90deg)}
+.sbgrpbtn .sbchev{transition:transform .15s var(--ease)}
+#sidebar .sbitem{border-radius:var(--r-sm);border-color:transparent;background:transparent;min-height:34px;transition:background .12s,box-shadow .12s}
 #sidebar .sbitem:hover{background:var(--wash-2)}
 #sidebar .sbitem.on{background:var(--card-bg);box-shadow:var(--shadow-sm);font-weight:600}
-#sidebar .sbbig{border-radius:var(--r-sm);padding-top:9px;padding-bottom:9px}
+#sidebar .sbitem.on svg{color:var(--accent)}
+/* conta: uma fileira de ícones (o nome continua pro leitor de tela e no title) */
+.sbfoot{border-top-color:transparent}
+.sbfoot #sbGrpConta{display:none}
+.sbfoot .sbnav2{display:flex;flex-direction:row;gap:4px;padding:0 10px}
+.sbfoot .sbnav2 .sbitem{flex:1;justify-content:center;padding:8px 0;min-width:0}
+.sbfoot .sbnav2 .sbitem .sbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sbfoot .sbnav2 .sbitem .helpk{display:none}
+.sbfoot .sbnav2 .sbitem svg{width:17px;height:17px}
 
-/* cartões: borda fina, sem sombra parada; a sombra aparece só ao passar o mouse */
-.fcard{border:1px solid var(--border);border-radius:var(--r);box-shadow:none;padding:14px 16px;transition:border-color .12s,box-shadow .12s}
-.fcard:hover{border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
+/* ---------- 3. abas do topo ---------- */
+.tabbar{background:transparent;border-bottom:1px solid var(--border);padding:0 12px;gap:2px;align-items:stretch;min-height:46px}
+.tabbar .tab{border:0;border-radius:0;background:transparent;padding:0 12px;color:var(--muted);box-shadow:inset 0 -2px 0 transparent;transition:color .15s,box-shadow .15s}
+.tabbar .tab:hover{color:var(--text);background:transparent}
+.tabbar .tab.on{color:var(--text);font-weight:600;background:transparent;border:0;box-shadow:inset 0 -2px 0 var(--accent)}
+.tabbar .tabadd,.tabbar .tabtools,.tabbar .railtgl{align-self:center}
 
-/* conversa da tarefa e terminal: o campo de escrever vira um cartão arredondado */
+/* ---------- 4. botões e campos ---------- */
+.btn{border:1px solid transparent;border-radius:999px;background:var(--wash);box-shadow:none;padding:7px 15px;font-weight:550;transition:background .12s,border-color .12s,transform .08s}
+.btn:hover{background:var(--wash-2);border-color:transparent}
+.btn:active{transform:scale(.97)}
+.btn.sm{padding:5px 12px}
+.btn.primary{background:var(--primary);color:var(--on-primary);font-weight:600}
+.btn.primary:hover{background:color-mix(in srgb,var(--primary) 86%,var(--text))}
+.btn.quiet,.btn.ghost{background:transparent}
+.moremenu .btn,.menu .btn{border-radius:var(--r-xs);background:transparent}
+.in,.sel{border-radius:var(--r-sm);background:var(--surface-3)}
+textarea.in{border-radius:var(--r)}
+
+/* ---------- cartões ---------- */
+.fcard{border:1px solid var(--border);border-radius:var(--r);box-shadow:none;padding:16px 18px;transition:border-color .12s,box-shadow .12s,transform .12s var(--ease)}
+.fcard:hover{border-color:var(--border-strong);box-shadow:var(--shadow-sm);transform:translateY(-1px)}
+
+/* ---------- 5. tarefa: etapas em linha do tempo ---------- */
+.te-head{border-top:0;border-bottom:0;padding:10px 8px 6px}
+.te-title{font-size:var(--fs-lg);letter-spacing:-.01em}
+.te-steps{position:relative;padding:10px 0 8px}
+.te-steps::before{content:"";position:absolute;left:17px;top:26px;bottom:26px;width:1.5px;background:var(--border-strong);border-radius:2px}
+.te-step{position:relative;border-radius:var(--r-sm);padding:9px 8px}
+.te-step .te-ic{position:relative;z-index:1;width:20px;height:20px;border-radius:50%;background:var(--surface);align-items:center;justify-content:center;padding:0;box-shadow:0 0 0 1.5px var(--border-strong)}
+.te-step .te-ic svg{width:11px;height:11px}
+.te-step.on{background:var(--card-bg);box-shadow:var(--shadow-sm)}
+.te-step.on .te-ic{background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.te-foot{border-top-color:transparent}
+
+/* cabeçalho da etapa: sem faixa — só o título, maior */
+.tehead{background:transparent;border-bottom:0;padding:16px 22px 8px}
+.te-h1{font-size:var(--fs-xl);font-weight:700;letter-spacing:-.02em}
+
+/* o terminal é uma janela */
+html.te-on .fwcols.m-conversa .fwchat.tl{margin:4px 16px 16px;border:1px solid var(--term-line);border-radius:var(--r);background:var(--term-bg);overflow:hidden;box-shadow:var(--shadow)}
+.fwchat.tl .tltermbar{padding:10px 16px;background:var(--term-bg-2);font-size:var(--fs-sm)}
+.fwchat.tl .fwtermslot{padding:10px 8px 6px 14px}
+.fwchat.tl .tidock,.fwchat.tl .tiacts{background:var(--term-bg-2);border-top-color:var(--term-line)}
+.fwchat.tl .tiacts{padding:10px 14px;gap:8px}
+.fwchat.tl .tiact{border-radius:999px;border-color:transparent;background:var(--wash-2);color:var(--text);padding:6px 12px}
+.fwchat.tl .tiact:hover{background:color-mix(in srgb,var(--term-fg) 18%,transparent)}
+.fwchat.tl .fwinput{background:var(--term-bg-2);border-top-color:var(--term-line)}
+.fwchat.tl .fwta{background:var(--term-bg);color:var(--term-fg);border-color:var(--term-line);font-family:var(--mono)}
+/* conversa sem terminal (rascunho, outra IA): mesma ideia de cartão, no claro */
 .fwta,.cc-ta{border-radius:var(--r)}
 .tireply{border-top-color:transparent}
 
-/* ---- movimento (curto, só transform/opacity; "reduzir movimento" corta tudo pela regra global do 10-base) ---- */
-/* abrir uma tela: ela sobe 6px e aparece */
-@keyframes lv-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-[id$="Overlay"],.pane{animation:lv-in .2s var(--ease) both}
-/* apertar um botão: ele afunda um pouco */
-.btn{transition:background .12s,border-color .12s,transform .08s}
-.btn:active{transform:scale(.97)}
-/* cartão: levanta 1px ao passar o mouse */
-.fcard{transition:border-color .12s,box-shadow .12s,transform .12s var(--ease)}
-.fcard:hover{transform:translateY(-1px)}
-/* abas e itens da lateral: a troca de fundo é suave */
-.tabbar .tab{transition:background .15s,box-shadow .15s,color .15s}
-#sidebar .sbitem{transition:background .12s,box-shadow .12s}
+/* ---------- 6. títulos de página ---------- */
+.pghead h1,.pgh-t h1,.pgh-h1{font-size:var(--fs-2xl,28px);font-weight:700;letter-spacing:-.025em;line-height:1.15}
+
+/* ---------- movimento (curto, só transform/opacity; "reduzir movimento" corta tudo pela regra global do 10-base) ---------- */
+@keyframes lv-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+[id$="Overlay"],.pane{animation:lv-in .22s var(--ease) both}
+@keyframes lv-pop{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+html.te-on .fwcols.m-conversa .fwchat.tl{animation:lv-pop .28s var(--ease) both}
+@keyframes lv-row{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+#sidebar .sbnav2:not([hidden]) .sbitem{animation:lv-row .18s var(--ease) both}
+.te-step{transition:background .15s,box-shadow .15s}
+.te-step .te-ic{transition:background .2s,box-shadow .2s,color .2s}
+
+/* ---------- Comando: título grande, conversa numa coluna, pendências num painel flutuante ---------- */
+.cmdtopo{border-bottom:0;padding:18px 28px 6px;gap:10px 14px}
+.cmdtopo-t b{font-size:var(--fs-xl);font-weight:700;letter-spacing:-.025em;line-height:1.1}
+.cmdtopo-b{border-color:transparent;background:var(--wash);padding:6px 13px}
+.cmdtopo-b:hover{background:var(--wash-2);border-color:transparent}
+.cmdchat{border-right:0}
+.cmdlog{padding:18px 28px 12px}
+.cmdlog>.cmdmsg.bot:first-child .cmdbub>p:first-child{font-size:var(--fs-lg);line-height:1.35;letter-spacing:-.01em}
+.cmdchip{border-color:transparent;background:var(--wash);color:var(--text-2);padding:6px 13px}
+.cmdchip:hover{background:var(--wash-2)}
+.cmdbar.cmdbox{border-radius:22px;border-color:var(--border);background:var(--card-bg);padding:12px 14px 10px;box-shadow:var(--shadow-sm);margin-bottom:10px}
+.cmdbar.cmdbox:focus-within{box-shadow:0 0 0 4px var(--accent-soft),var(--shadow-sm)}
+.cmdside{margin:12px 12px 12px 0;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);padding:20px 18px 22px}

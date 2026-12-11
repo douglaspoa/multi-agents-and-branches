@@ -13,18 +13,18 @@
    Fora destes blocos, NENHUM arquivo de css/ tem cor literal (teste: app/tests/tema-movimento.test.mjs). */
 :root{ /* tema: claro (Leve: papel neutro, tinta grafite, verde do logo como ÚNICO acento) */
   color-scheme:light;
-  --ground:#F5F5F2; --surf-1:#FAFAF8; --surf-2:#EBEBE7; --surf-3:#FFFFFF; --card:#FFFFFF;
+  --ground:#FCFCFA; --surf-1:#F6F6F3; --surf-2:#EBEBE7; --surf-3:#FFFFFF; --card:#FFFFFF;
   --ink-1:#16181B; --ink-2:#3C4046; --ink-3:#5C6169;
   --line:#E3E3DE; --line-2:#C8C8C1;
   --live:#0A7146; --live-2:#085C39; --on-live:#FFFFFF; --live-ink:#075232;
   --stamp:#0A7146; --slate:#555B64;
   --tone-ok:#2A7049; --tone-warn:#8A5A0A; --tone-crit:#A63F2A; --tone-info:#286683; --cyan:#1F6F74; --purple:#6B4BB5; --tone-ask:#9A3E8C;
   --warn-bg:#FFF3D6; --warn-line:#E7C77E; --crit-soft:#F5E3DC;
-  --tone-primary:#16181B; --tone-on-primary:#FFFFFF; --on-tone:#FFFFFF;
+  --tone-primary:#0A7146; --tone-on-primary:#FFFFFF; --on-tone:#FFFFFF;
   --tone-focus:var(--live);
   /* lateral: azul-marinho no claro */
-  --side:#EFEFEB; --side-2:#E2E2DD; --side-3:#F8F8F5; --on-side:#1B1D20; --on-side-2:#5A5F67; --live-side:#086B41;
-  --side-cta:#16181B; --on-side-cta:#FFFFFF;
+  --side:#ECECE7; --side-2:#E2E2DD; --side-3:#F8F8F5; --on-side:#1B1D20; --on-side-2:#5A5F67; --live-side:#086B41;
+  --side-cta:#0A7146; --on-side-cta:#FFFFFF;
   --side-ok:#236B43; --side-warn:#7A4F06; --side-crit:#9C3A26; --side-info:#225D78; --side-ask:#8A3580;
   /* terminal: sempre escuro (marinho no claro) */
   --term-bg:#15171A; --term-bg-2:#1C1F23; --term-line:#2B2F35; --term-fg:#E6E8EA; --term-dim:#A9AFB7; --term-faint:#868D96; --term-live:#3FD68A; --term-sel:rgba(63,214,138,.28); --term-ask:#F0A6D8;
@@ -50,10 +50,10 @@
   --stamp:#3FD68A; --slate:#A0A5AD;
   --tone-ok:#7FDCA7; --tone-warn:#E0B054; --tone-crit:#E58C78; --tone-info:#7CC0E0; --cyan:#6CCFD3; --purple:#C9A7F0; --tone-ask:#C79BFF;
   --warn-bg:#33290F; --warn-line:#6E5922; --crit-soft:#33201C;
-  --tone-primary:#ECEDEF; --tone-on-primary:#101113; --on-tone:#0B0C0D;
+  --tone-primary:#3FD68A; --tone-on-primary:#06140D; --on-tone:#0B0C0D;
   --tone-focus:color-mix(in srgb, var(--live) 55%, transparent);
   --side:#0C0D0F; --side-2:#1A1C1F; --side-3:#08090A; --on-side:#DADCDF; --on-side-2:#9197A0; --live-side:#3FD68A;
-  --side-cta:#ECEDEF; --on-side-cta:#101113;
+  --side-cta:#3FD68A; --on-side-cta:#06140D;
   --side-ok:#7FDCA7; --side-warn:#E0B054; --side-crit:#E58C78; --side-info:#7CC0E0; --side-ask:#C79BFF;
   --term-bg:#0B0C0E; --term-bg-2:#131518; --term-line:#23262B; --term-fg:#E6E8EA; --term-dim:#A9AFB7; --term-faint:#868D96; --term-live:#3FD68A; --term-sel:rgba(63,214,138,.28); --term-ask:#E39AC8;
   --chip-bg:#12251C; --chip-line:#2C6B4C; --chip-ink:#D6F7E5; --chip1-bg:#1A4632; --chip1-line:#3FD68A;
@@ -106,7 +106,7 @@
   color:var(--text);
 }
 /* terminais (xterm da tarefa, terminais do orquestrador): sempre escuros, com a tinta do terminal */
-.fwtermslot,.tltermbar,.tireply,.orq-term,.orq-termbox,.orq-chat,.orq-branch,.vf-log{
+.fwchat.tl,.fwtermslot,.tltermbar,.tireply,.orq-term,.orq-termbox,.orq-chat,.orq-branch,.vf-log{
   --surface-2:var(--term-bg); --surface:var(--term-bg-2); --surface-3:var(--term-bg-2);
   --border:var(--term-line); --border-strong:color-mix(in srgb, var(--term-fg) 22%, transparent);
   --text:var(--term-fg); --text-2:var(--term-dim); --muted:var(--term-dim); --text-3:var(--term-faint);

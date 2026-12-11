@@ -859,10 +859,14 @@ window.semIr=semIr;
 // "?" abre o mapa (antes: a aba Atalhos — que continua no mapa e no menu do avatar)
 if(typeof openShortcuts==='function' && !openShortcuts.__sem){ openShortcuts=function(){ openTab('mapa'); }; openShortcuts.__sem=true; window.openShortcuts=openShortcuts; }
 // PADRÕES DO TIME recolhível (lembrado por pessoa neste computador)
-{ const tg=$id('sbPadTgl'), nav=$id('sbPad');
-  const set=(on)=>{ if(!tg||!nav) return; tg.setAttribute('aria-expanded', String(on)); nav.hidden=!on; };
-  set(lsGet('sb:padroes')!=='0');
-  if(tg) tg.onclick=()=>{ const on=tg.getAttribute('aria-expanded')!=='true'; set(on); lsSet('sb:padroes', on?'1':'0'); }; }
+// Redesenho Leve: a lateral abre só com o essencial (Comando, Meu trabalho, Para aprovar e as Abertas); TIME e PADRÕES
+// DO TIME são grupos recolhíveis, fechados até a pessoa abrir. Quem está numa tela de um grupo fechado vê o grupo abrir.
+function sbGrupo(tgId, navId, chave){ const tg=$id(tgId), nav=$id(navId); if(!tg||!nav) return;
+  const set=(on)=>{ tg.setAttribute('aria-expanded', String(on)); nav.hidden=!on; };
+  set(lsGet(chave)==='1');
+  tg.onclick=()=>{ const on=tg.getAttribute('aria-expanded')!=='true'; set(on); lsSet(chave, on?'1':'0'); };
+  new MutationObserver(()=>{ if(nav.hidden && nav.querySelector('.sbitem.on')) set(true); }).observe(nav, { subtree:true, attributes:true, attributeFilter:['class'] }); }
+sbGrupo('sbTimeTgl','sbTime','sb:time'); sbGrupo('sbPadTgl','sbPad','sb:padroes');
 // seletor do projeto atual (topo da lateral): trocar · todos os projetos · adicionar repo
 function semProjMenu(){
   const b=$id('sbProjSw'); if(!b) return;
