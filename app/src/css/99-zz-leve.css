@@ -346,3 +346,7 @@ html.te-on .fwcols.m-conversa .fwchat.tl{animation:lv-pop .28s var(--ease) both}
 .cmdtk{border-radius:16px}
 @media (max-width:900px){.cmdtopo-t b{font-size:26px}.cmdbar .cmdtool-t{display:none}.cmdbar .cmdclip,.cmdbar .cmdtool{padding:0 10px}}
 @media (prefers-reduced-motion:reduce){.cmdmsg,.cmdbar.cmdbox:focus-within::before{animation:none}.cmdchip,.cmdbar #cmdSend{transition:none}}
+/* aberta mas sem notícia do agente: cartão quieto, ponto apagado */
+.cmdtk.g-parada{background:transparent;border-style:dashed}
+.cmdtk.g-parada .cmdtk-d{background:var(--border-strong)}
+.cmdtk.g-parada b{color:var(--text-2);font-weight:500}
