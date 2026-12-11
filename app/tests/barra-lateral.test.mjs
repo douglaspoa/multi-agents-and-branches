@@ -12,7 +12,7 @@ const gr = read('js/25-grafo.js'), qf = read('js/22-quadro-fluxo.js'), html = re
 const sw = read('js/33-switcher-projetos.js'), css = read('css/40-sidebar-quadro.css'), pm = read('js/28-medidor-plano.js');
 
 const L = new Function(cut(gr, '// @rail-mesa-inicio', '// @rail-mesa-fim') +
-  '\nreturn { railRank, railCounts, railSum, railFootText, railProjTip, railSplitProjects, railEmptyText, railRowTip, railNavIdx, RAIL_VOCE };')();
+  '\nreturn { railRank, railCounts, railSum, railFootText, railProjTip, railSplitProjects, railEmptyText, railRowTip, railNavIdx, RAIL_VOCE, railGrupo, railGrupoN, railGrupoHtml, railFeitas, railQuando, RAIL_GRUPOS };')();
 // a flowBucket DE VERDADE (a regra única da Central), com pergunta aberta só na t-ask
 const PEND = new Set(['t-ask']);
 // F4: a regra "aguardando você" mora em 00-util (taskAguardaVoce/taskEncerrada — D14); a flowBucket usa as duas
@@ -146,4 +146,47 @@ test('L13/L14: ↑/↓/Home/End andam na lista; tooltip com título · estado ·
   assert.match(r, /railNavIdx\(it\.indexOf\(document\.activeElement\), it\.length, e\.key\)/);
   assert.match(r, /if\(!el\.__wired\)\{ el\.__wired=true;/, 'ouvintes da lista ligados uma vez só');
   assert.ok(!/ago|há \$\{|pmAgo|Date\.now\(\)/.test(r), 'sem tempo relativo no HTML da lateral');
+});
+
+// ---------- revisão da interface (11/12): grupos com nome e as últimas concluídas ----------
+test('grupos da lista: a mesma ordem de antes, agora com nome — dá pra ver o que está rodando', () => {
+  const g = (st) => L.railGrupo(st);
+  assert.deepEqual(['asking', 'plan-review', 'needs-you', 'error', 'conflict'].map(g), Array(5).fill('voce'));
+  assert.deepEqual(['review', 'delivered', 'pr-open'].map(g), Array(3).fill('revisar'));
+  assert.deepEqual(['running', 'thinking'].map(g), ['rodando', 'rodando']);
+  assert.deepEqual(['queued', 'paused', 'waiting', 'draft', 'status-novo'].map(g), Array(5).fill('fila'));
+  // os grupos seguem a ordem do RAIL_RANK: a lista ordenada nunca volta a um grupo que já passou
+  const sts = ['draft', 'running', 'pr-open', 'queued', 'review', 'error', 'plan-review', 'asking', 'thinking'].sort((a, b) => L.railRank(a) - L.railRank(b));
+  const seq = sts.map(g).filter((x, i, arr) => x !== arr[i - 1]);
+  assert.deepEqual(seq, ['voce', 'revisar', 'rodando', 'fila']);
+  assert.deepEqual(L.RAIL_GRUPOS.map((x) => x[0]), seq);
+  assert.deepEqual(L.railGrupoN(['running', 'thinking', 'asking', 'draft', 'review']), { voce: 1, revisar: 1, rodando: 2, fila: 1 });
+  assert.deepEqual(L.railGrupoN(null), { voce: 0, revisar: 0, rodando: 0, fila: 0 });
+  assert.match(L.railGrupoHtml('rodando', 2), /<div class="rgrp" data-g="rodando"><span>Rodando agora<\/span><span class="n">2<\/span><\/div>/);
+  const r = cut(gr, 'function renderRail(){', '\n}\n');
+  assert.match(r, /const gN=railGrupoN\(mine\.map\(t=>taskSt\(t\)\)\)/, 'a contagem do rótulo é de TODAS as demandas, não só das 12 linhas');
+});
+
+test('concluídas na lateral: integrada e concluída, a mais recente primeiro; cancelada e bloqueada ficam fora', () => {
+  const ts = (t) => t.fim;
+  const feitas = L.railFeitas([
+    { id: 'a', status: 'merged', fim: 100 }, { id: 'b', status: 'done', fim: 300 }, { id: 'c', status: 'cancelled', fim: 900 },
+    { id: 'd', status: 'running', fim: 950 }, { id: 'e', status: 'merged', fim: 200, flag: 'blocked' }, null, { id: 'f', status: 'merged', fim: 250 },
+  ], ts);
+  assert.deepEqual(feitas.map((x) => x.t.id), ['b', 'f', 'a']);
+  assert.deepEqual(L.railFeitas(null, ts), []);
+  const r = cut(gr, 'function renderRail(){', '\n}\n');
+  assert.match(r, /feitas\.slice\(0,4\)/, 'só as 4 últimas; o resto fica a um clique');
+  assert.match(r, /data-feitas="1"/);
+  assert.match(r, /lsGet\('railFeitas'\)!=='0'/, 'aberta por padrão; recolher fica lembrado');
+});
+
+test('quando terminou: uma palavra que só muda de um dia pro outro', () => {
+  const agora = new Date(2026, 11, 11, 15, 0).getTime(), h = 3600000, d = 24 * h;
+  assert.equal(L.railQuando(agora - 2 * h, agora), 'hoje');
+  assert.equal(L.railQuando(new Date(2026, 11, 10, 23, 50).getTime(), agora), 'ontem', 'dia do calendário, não 24 h');
+  assert.equal(L.railQuando(agora - 3 * d, agora), 'há 3 dias');
+  assert.equal(L.railQuando(agora - 9 * d, agora), 'semana passada');
+  assert.equal(L.railQuando(agora - 30 * d, agora), 'há 4 sem');
+  assert.equal(L.railQuando(0, agora), '');
 });

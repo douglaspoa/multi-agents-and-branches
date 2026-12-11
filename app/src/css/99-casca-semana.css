@@ -38,8 +38,23 @@
 #issuesBtn .trk-dot{display:none!important} /* o selo de issues novas virou o contador .sbcnt (75) */
 .helpk{margin-left:auto;flex:none;font:500 11px var(--code,var(--mono));color:var(--muted);box-shadow:inset 0 0 0 1px var(--border-strong);border-radius:4px;padding:0 5px;line-height:16px}
 /* Abertas: a lista de demandas (renderRail) sem o cabeçalho próprio nem a linha do projeto atual (o seletor no topo diz) */
-#sidebar #rail{padding-top:2px;max-height:min(24vh,190px);overflow:auto;overscroll-behavior:contain}
-@media (max-height:820px){ #sidebar #rail{max-height:min(17vh,124px)} }
+/* revisão da interface (11/12): a lista cabia 5 linhas (190px) e escondia o que estava rodando; agora ocupa o dobro */
+#sidebar #rail{padding-top:2px;max-height:min(46vh,420px);overflow:auto;overscroll-behavior:contain}
+@media (max-height:820px){ #sidebar #rail{max-height:min(34vh,250px)} }
+/* grupos da lista: Precisa de você · Pronta pra revisar · Rodando agora · Na fila · Concluídas */
+#rail .rgrp{display:flex;align-items:baseline;gap:6px;margin:9px 12px 1px 18px;font:600 var(--fs-xs) var(--ui);color:var(--muted)}
+#rail .rgrp:first-child{margin-top:3px}
+#rail .rgrp .n{font-weight:500;font-variant-numeric:tabular-nums;opacity:.85}
+#rail .rgrp[data-g="voce"]{color:var(--warn)}
+#rail .rgrp[data-g="rodando"]{color:var(--accent)}
+#rail .rgrpbtn{cursor:pointer;border-radius:6px;padding:2px 4px;margin-left:14px}
+#rail .rgrpbtn:hover{color:var(--text-2)}
+#rail .rgrpbtn:focus-visible{box-shadow:var(--ring);outline:2px solid transparent}
+#rail .rgrpbtn .rgchev{margin-left:auto;font-size:var(--fs-xs);line-height:1}
+#rail .prow2.feita .tt{color:var(--muted)}
+#rail .prow2.feita:hover .tt,#rail .prow2.feita.sel .tt{color:var(--text)}
+#rail .prow2.feita .tg{color:var(--muted);font-weight:500}
+#rail .prow2 .d.ok{width:8px;height:5px;border-radius:0;background:none;border-left:1.6px solid var(--accent);border-bottom:1.6px solid var(--accent);transform:rotate(-45deg) translate(1px,-1px)}
 #sidebar #rail .rpfoot{display:none} /* "1 rodando": a Semana e o Meu trabalho já dizem */
 #sidebar #rail>.rhead{display:none}
 #sidebar #rail>.rproj.on{display:none}

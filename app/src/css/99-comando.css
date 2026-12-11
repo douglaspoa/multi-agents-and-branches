@@ -401,3 +401,26 @@ button.cmdrad-r:hover{background:var(--surface-2)}
 /* pendência com detalhes guardados (o material que veio junto: conversa colada, SQL, código) */
 .pddet summary{cursor:pointer;color:var(--muted);font-size:var(--fs-xs);width:fit-content}
 .pddet-t{margin-top:6px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--bg);font-size:var(--fs-xs);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow-y:auto}
+
+/* cartão que ficou esperando a pessoa: continua valendo (revisão da interface, 11/12) */
+.cmdplan-tarde{margin:6px 0 0;color:var(--warn)}
+
+/* barra "Agora" do Comando (revisão da interface, 11/12): o que é a tela + os números do projeto como botões */
+.cmdtopo{flex:none;display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:8px 24px;border-bottom:1px solid var(--border)}
+.cmdtopo .cmdpainelbtn{margin-left:auto}
+.cmdtopo-t{display:flex;flex-direction:column;gap:1px;min-width:0;flex:0 1 auto}
+@media (max-width:1500px){ .cmdtopo-t span{display:none} }
+.cmdtopo-t b{font-size:var(--fs-sm);font-weight:700;color:var(--text)}
+.cmdtopo-t span{font-size:var(--fs-xs);color:var(--muted)}
+.cmdtopo-n{display:flex;gap:6px;flex-wrap:wrap}
+.cmdtopo-b{border:1px solid var(--border);background:var(--surface);border-radius:var(--r-pill);padding:4px 11px;font:500 var(--fs-sm) var(--ui);color:var(--text-2);cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+.cmdtopo-b b{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.cmdtopo-b:hover{background:var(--surface-2);border-color:var(--border-strong);color:var(--text)}
+.cmdtopo-b:focus-visible{box-shadow:var(--ring);outline:2px solid transparent}
+.cmdtopo-b.z{opacity:.6}
+.cmdtopo-b[data-k="voce"]:not(.z) b{color:var(--warn)}
+.cmdtopo-b[data-k="rodando"]:not(.z) b{color:var(--accent)}
+/* as sugestões não ficam mais cortadas numa linha que rola escondida */
+.cmdchips{flex-wrap:wrap;overflow:visible}
+@media (prefers-reduced-motion: reduce){ .cmdtopo-b{transition:none} }
+@media (max-width:1100px){ .cmdtopo{padding:6px 16px} .cmdtopo-t{display:none} .cmdtopo-b{padding:3px 8px;font-size:var(--fs-xs)} }

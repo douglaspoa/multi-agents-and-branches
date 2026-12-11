@@ -227,7 +227,11 @@ async function cmdAgFerramenta(req){ const a=req.args||{}, t=req.tool;
       if(p.acao==='ambiente_subir'){ if(!p.alvos.length) return 'Diga de qual tarefa subir o ambiente.'; const r=await cmdAgAmbiente(p.alvos[0].id); return r.url?`Ambiente da ${p.alvos[0].code||p.alvos[0].ref} ${r.jaEstava?'já estava':'está'} no ar: ${r.url}`:'Não consegui subir o ambiente: '+r.erro; }
       if(CMD_AG_CONFIRMA.has(p.acao)){ const ms=cmdMsgs(), m={ r:'bot', k:'plano', agente:true, plan:{ passos:[p], pedido:'', fala:'', duvida:'', refs:[] } }, n0=ms.length; ms.push(m); CMDAG.espera=m; cmdAgAtividade('esperando a sua confirmação…'); cmdPaint(true); if(typeof cmdAgFalaConfirma==='function') cmdAgFalaConfirma(p);
         const t0=Date.now(); while(m.done!=='sim' && m.done!=='nao' && CMDAG.on && Date.now()-t0<12*60000) await new Promise(r=>setTimeout(r, 200)); CMDAG.espera=null;
-        if(m.done==='nao') return 'A pessoa RECUSOU no cartão de confirmação. Nada foi feito. Pergunte o que ela quer mudar.'; if(m.done!=='sim'){ m.done='nao'; cmdPaint(true); return 'A pessoa não confirmou a tempo. Nada foi feito.'; }
+        if(m.done==='nao') return 'A pessoa RECUSOU no cartão de confirmação. Nada foi feito. Pergunte o que ela quer mudar.'; if(m.done!=='sim'){
+          // demorou pra responder (11/12): o cartão NÃO se fecha mais sozinho — fica na tela e o "Sim, fazer" continua valendo
+          // (o clique executa pelo mesmo caminho das telas). Só quem parou o agente de propósito recusa o cartão.
+          if(CMDAG.on && !m.done){ m.tarde=true; cmdPaint(true); if(typeof pushNotif==='function') pushNotif('O Comando espera a sua confirmação', cmdAgCartaoTx(p), null); return 'A pessoa AINDA NÃO respondeu ao cartão de confirmação. Nada foi feito por enquanto. O cartão continua na tela: se ela confirmar depois, o app executa sozinho. Diga isso em uma frase e NÃO peça a mesma ação de novo.'; }
+          m.done='nao'; cmdPaint(true); return 'A pessoa não confirmou. Nada foi feito.'; }
         return 'A pessoa confirmou. '+(ms.slice(n0+1).map(cmdAgMsgTx).filter(Boolean).join('\n')||'Feito.'); }
       return await cmdAgRoda(p); }
     if(t==='perguntar_agente'){ const p=cmdAgAlvos({ acao:'perguntar_agente', tarefas:[a.tarefa], texto:a.pergunta||'' }, false); if(!p.alvos.length) return 'Não achei a tarefa “'+(a.tarefa||'')+'” entre as abertas. Use buscar.';
@@ -254,6 +258,8 @@ async function cmdAgAmbiente(id){ if(typeof envSt!=='function') return { erro:'a
   s.busy=true; try{ const v=await invoke('env_up',{ taskId:id, main:false }); s.view=Object.assign({}, s.view||{}, v||{}); if(v && v.ready && v.url){ if(!cmdMsgs().some(m=>m.k==='ambiente' && m.id===id)) cmdMsgs().push({ r:'bot', k:'ambiente', id }); cmdPaint(true); return { url:v.url }; }
     return { erro:'o ambiente não ficou pronto'+(v&&v.fail?' ('+String(v.fail.msg||v.fail.code||'').slice(0,160)+')':'') }; }
   catch(e){ return { erro:String((e&&e.message)||e).slice(0,300) }; } finally{ s.busy=false; try{ if(typeof envPaint==='function') envPaint(id); }catch(_){ } } }
+/** O que o cartão pede, em uma linha, pro aviso do sistema. Puro. */
+function cmdAgCartaoTx(p){ p=p||{}; const a=(typeof CMD_ACAO_TX!=='undefined'&&CMD_ACAO_TX[p.acao])||String(p.acao||'ação'); const alvo=String(p.titulo||p.alvo||(p.tarefas||[]).join(', ')||'').trim(); return (a+(alvo?' '+alvo:'')).slice(0,140); }
 function cmdAgLaco(){ clearInterval(CMDAG.laco); CMDAG.laco=setInterval(()=>{ if(!CMDAG.on) return; invoke('comando_ponte_ler').then(L=>{ (L||[]).forEach(req=>{ CMDAG.fila=CMDAG.fila.then(async()=>{ const texto=await cmdAgFerramenta(req); try{ cmdLog({ via:'ferramenta', pedido:req.tool+' '+JSON.stringify(req.args||{}).slice(0,300), res:String(texto).slice(0,200) }); }catch(_){ }
       await invoke('comando_ponte_responder',{ id:req.id, texto:String(texto) }).catch(()=>{}); cmdAgAtividade('pensando…'); }); }); }).catch(()=>{}); }, 200); }
 /** Frase curta lida em voz alta quando um cartão de confirmação aparece (a pessoa pode responder "sim" falando). */

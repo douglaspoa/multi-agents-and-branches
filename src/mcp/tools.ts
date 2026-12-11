@@ -37,6 +37,8 @@ export const AUTOPILOT_ANSWER =
   "Se algo é IMPOSSÍVEL nesta máquina (ex.: falta o simulador), marque o requisito como \"blocked\" no requirements.json com o motivo exato e finalize.";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Minutos depois da pergunta em que a pessoa é avisada de novo que o agente continua esperando. */
+export const ASK_LEMBRETES_MIN = [10, 60];
 
 export const TOOLS = [
   {
@@ -357,7 +359,13 @@ export async function callTool(ctx: ToolCtx, name: string, args: any): Promise<T
     // PRA SEMPRE (perguntas do pipeline aguardam o humano o tempo que for).
     const idleMin = Number(process.env.CARDUME_ASK_TIMEOUT_MIN || "0");
     const deadline = idleMin > 0 ? Date.now() + idleMin * 60 * 1000 : Number.POSITIVE_INFINITY;
+    // quem demora a responder é AVISADO de novo (10 min e 1 h depois), em vez de perder a pergunta
+    const desde = Date.now(); let lembrete = 0;
     while (Date.now() < deadline) {
+      if (lembrete < ASK_LEMBRETES_MIN.length && Date.now() - desde >= ASK_LEMBRETES_MIN[lembrete] * 60 * 1000) {
+        notify("Starfork", question, `${AGENT} ainda espera a sua resposta (há ${ASK_LEMBRETES_MIN[lembrete] >= 60 ? ASK_LEMBRETES_MIN[lembrete] / 60 + " h" : ASK_LEMBRETES_MIN[lembrete] + " min"})`);
+        lembrete++;
+      }
       const p = store.getPending(id);
       if (p && p.status === "answered") {
         store.addEvent(TASK, AGENT, "note", `humano respondeu: ${p.answer ?? ""}`, true);
