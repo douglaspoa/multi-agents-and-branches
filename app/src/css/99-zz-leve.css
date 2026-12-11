@@ -122,3 +122,69 @@ html.te-on .fwcols.m-conversa .fwchat.tl{animation:lv-pop .28s var(--ease) both}
 .cmdbar.cmdbox{border-radius:22px;border-color:var(--border);background:var(--card-bg);padding:12px 14px 10px;box-shadow:var(--shadow-sm);margin-bottom:10px}
 .cmdbar.cmdbox:focus-within{box-shadow:0 0 0 4px var(--accent-soft),var(--shadow-sm)}
 .cmdside{margin:12px 12px 12px 0;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);padding:20px 18px 22px}
+
+/* ---------- Meu trabalho: a casa na era da IA — saudação, resumo ao vivo, pedido em forma de conversa ---------- */
+.meuhero{position:relative;display:flex;align-items:flex-end;gap:20px 28px;flex-wrap:wrap;padding:30px 32px 28px;margin-bottom:20px;border-radius:24px;overflow:hidden;background:var(--surface);border:1px solid var(--border);isolation:isolate}
+.meuhero-glow{position:absolute;z-index:-1;right:-8%;top:-70%;width:62%;height:240%;pointer-events:none;filter:blur(28px);
+  background:radial-gradient(closest-side at 35% 45%,color-mix(in srgb,var(--accent) 30%,transparent),transparent 72%),radial-gradient(closest-side at 70% 60%,color-mix(in srgb,var(--ask) 20%,transparent),transparent 70%);
+  animation:lv-aurora 16s ease-in-out infinite alternate}
+@keyframes lv-aurora{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-9%,5%,0) scale(1.18)}}
+.meuhero-t{flex:1 1 380px;min-width:0}
+.meuhero-e{margin:0 0 10px;font-size:var(--fs-sm);color:var(--muted)}
+.meuhero h1{margin:0;font-size:44px;font-weight:700;letter-spacing:-.035em;line-height:1.02}
+.meuhero-s{margin:12px 0 0;font-size:var(--fs-lg);line-height:1.4;color:var(--text-2);letter-spacing:-.01em}
+.meuhero-s b{color:var(--text);font-weight:650}
+.meulive{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--accent);margin-right:9px;vertical-align:.08em;box-shadow:0 0 0 0 var(--accent-line);animation:lv-ping 1.8s ease-out infinite}
+@keyframes lv-ping{0%{box-shadow:0 0 0 0 var(--accent-line)}100%{box-shadow:0 0 0 9px transparent}}
+.meuask{flex:1 1 320px;max-width:460px;display:flex;align-items:center;gap:11px;height:54px;padding:0 10px 0 18px;border-radius:999px;border:1px solid var(--border-strong);background:var(--card-bg);color:var(--muted);font:500 var(--fs-md) var(--ui);cursor:text;box-shadow:var(--shadow-sm);transition:box-shadow .18s,border-color .18s,transform .18s var(--ease)}
+.meuask svg{width:17px;height:17px;flex:none;fill:none;stroke:var(--accent);stroke-width:1.5}
+.meuask span{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meuask kbd{flex:none;font:600 var(--fs-xs) var(--mono);color:var(--on-primary);background:var(--primary);border-radius:999px;padding:8px 12px}
+.meuask:hover{border-color:var(--accent-line);box-shadow:0 0 0 4px var(--accent-soft),var(--shadow-sm);transform:translateY(-1px)}
+.meuask:focus-visible{outline:2px solid transparent;box-shadow:var(--ring)}
+/* etapas: pílulas de estado (com o ponto da cor do estado), não abas */
+.meulist{background:transparent;box-shadow:none;border-radius:0;overflow:visible}
+.meubar{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.meutabs{border-bottom:0;gap:6px;flex-wrap:wrap;overflow:visible}
+.meutabs button{border:0;border-radius:999px;background:var(--wash);padding:7px 12px;color:var(--text-2);transition:background .15s,color .15s}
+.meutabs button:hover{background:var(--wash-2)}
+.meutabs button[aria-selected="true"]{background:var(--text);color:var(--bg);border-bottom-color:transparent}
+.meutabs .c,.meutabs button[aria-selected="true"] .c{background:transparent;color:inherit;padding:0;opacity:.7}
+.meutabs .d{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.meutabs .d-voce{background:var(--warn)} .meutabs .d-rodando{background:var(--accent)} .meutabs .d-feita{background:var(--info)}
+.meuq{max-width:none;min-width:0;flex:none;border-color:var(--border);border-radius:var(--r-sm);background:var(--card-bg)}
+/* cada tarefa é um cartão de agente: quem está rodando mostra a linha do que faz agora, como num terminal */
+.mcv{border:1px solid var(--border);border-radius:var(--r);background:var(--card-bg);padding:14px 12px 14px 14px;margin-bottom:8px;transition:border-color .15s,box-shadow .15s,transform .15s var(--ease)}
+.mcv:hover{border-color:var(--border-strong);transform:translateY(-1px)}
+.mcv.sel{background:var(--card-bg);border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
+.mcv-p{font-family:var(--mono);font-size:var(--fs-xs)}
+.mcv.ab-rodando .mcv-p::before{content:"› ";color:var(--accent)}
+.mcv.ab-rodando .mcv-p::after{content:"";display:inline-block;width:6px;height:11px;margin-left:4px;vertical-align:-1px;background:var(--accent);animation:lv-caret 1.1s steps(1) infinite}
+@keyframes lv-caret{50%{opacity:0}}
+.meudet{border-radius:var(--r);box-shadow:none;border:1px solid var(--border)}
+
+/* ---------- Central: sai o quadro de colunas cinza (cara de Jira) — raias abertas, cartões de sessão de agente ---------- */
+.feed{background:var(--bg)}
+#flowPane{padding-top:22px}
+.flowhead h1,.flowhead .pgh-t>b,.flowhead .pghead h1{font-size:var(--fs-xl);letter-spacing:-.025em}
+/* "Em aberto / Concluídas": pílulas, não abas sublinhadas */
+.ftabs{border-bottom:0;gap:6px}
+.ftabs .ft{border:0;border-radius:999px;background:var(--wash);padding:7px 14px;margin-bottom:0;color:var(--text-2);transition:background .15s,color .15s}
+.ftabs .ft:hover{background:var(--wash-2)}
+.ftabs .ft.on{background:var(--text);color:var(--bg);border-bottom-color:transparent}
+.ftabs .fvic{border-radius:999px}
+/* raias: sem caixa; o cabeçalho é só o ponto do estado, o nome e a conta */
+.kb-col{background:transparent;border:0;box-shadow:none;border-radius:0;padding:0}
+.kb-colh{padding:4px 2px 10px;border-bottom:1.5px solid var(--border);margin-bottom:10px;font-weight:650}
+.kb-n{background:transparent;border:0;box-shadow:none;color:var(--muted);font-weight:500}
+.kb-card{border:1px solid var(--border);border-radius:var(--r);box-shadow:none;background:var(--card-bg);padding:14px;position:relative;overflow:hidden;transition:border-color .15s,box-shadow .15s,transform .15s var(--ease)}
+.kb-card:hover{border-color:var(--border-strong);box-shadow:var(--shadow-sm);transform:translateY(-2px)}
+/* quem está rodando: uma luz verde corre no topo do cartão e uma faixa de terminal diz o que o agente faz AGORA */
+.kb-card.vivo{border-color:var(--accent-line)}
+.kb-card.vivo::before{content:"";position:absolute;left:0;top:0;height:2px;width:40%;border-radius:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:lv-scan 2.2s ease-in-out infinite}
+@keyframes lv-scan{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.kb-live{display:flex;align-items:center;min-width:0;padding:7px 9px;border-radius:var(--r-xs);background:var(--term-bg);color:var(--term-fg);font:500 var(--fs-xs)/1.35 var(--mono)}
+.kb-live::before{content:"›";color:var(--term-live);margin-right:6px;flex:none}
+.kb-livetx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kb-live::after{content:"";flex:none;width:6px;height:11px;margin-left:5px;background:var(--term-live);animation:lv-caret 1.1s steps(1) infinite}
+.kb-col.vazia .kb-colb{opacity:.6}

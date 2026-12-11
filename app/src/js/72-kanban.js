@@ -59,9 +59,10 @@ function kbCardHtml(vm, ic){
   const mid=(rq||shot)?`<div class="kb-mid">${rq}<span class="kb-sp"></span>${shot}</div>`:'';
   const acts=(vm.acts||[]).map(a=>`<button type="button" class="btn sm${a.primary?' primary':' ghost'} kb-act" data-kbact="${E(a.act)}"${a.off?' disabled':''}${a.title?` title="${E(a.title)}"`:''}>${E(a.label)}</button>`).join('');
   const menu=vm.menu?`<button type="button" class="kb-menu" data-kbmenu aria-haspopup="menu" aria-label="mais ações" title="mais ações">${ic.more||'…'}</button>`:'';
-  return `<article class="kb-card${vm.trav?' trav':''}${vm.sel?' sel':''}${vm.cls?' '+vm.cls:''}" data-kbid="${E(vm.id)}" tabindex="0" aria-label="${E('abrir: '+(vm.title||'sem título'))}"${drag?` draggable="true" data-kbdrops="${E(Object.keys(vm.drops).join(' '))}"`:''}${vm.attrs||''}>`+
+  return `<article class="kb-card${vm.live?' vivo':''}${vm.trav?' trav':''}${vm.sel?' sel':''}${vm.cls?' '+vm.cls:''}" data-kbid="${E(vm.id)}" tabindex="0" aria-label="${E('abrir: '+(vm.title||'sem título'))}"${drag?` draggable="true" data-kbdrops="${E(Object.keys(vm.drops).join(' '))}"`:''}${vm.attrs||''}>`+
     `<div class="kb-ct">${E(vm.title||'sem título')}${vm.tag?` <span class="kb-tag" title="time">${E(vm.tag)}</span>`:''}</div>`+
     (vm.chain?`<div class="kb-chain chain">${vm.chain}</div>`:'')+mid+
+    (vm.live?`<div class="kb-live" title="o que o agente está fazendo agora"><span class="kb-livetx">${E(vm.live)}</span></div>`:'')+
     (vm.seal?`<div class="kb-seal">${vm.seal}</div>`:'')+
     (vm.trav?`<div class="kb-trav" title="${E(vm.travTip||vm.trav)}">${ic.warn||''}<span>${E(vm.trav)}</span></div>`:'')+
     (acts?`<div class="kb-acts">${acts}</div>`:'')+
@@ -128,8 +129,11 @@ function kbLocalVm(t){
   if(typeof verifRunning==='function' && verifRunning(t) && ['review','pr-open'].includes(t.status)) acts.push({ act:'skiptests', label:'entregar sem esperar', title:'entregar sem esperar os testes (pede um motivo, que fica registrado)' });
   return { id:t.id, kind:'local', col:kbColOf(flowBucket(t)), ts, title:mdTitle(t.title||''), sel:typeof selected!=='undefined'&&selected===t.id,
     chain:chainHtml(c, { omit:['task','who','st'] }), who:me?kbWho(me):`<span class="pchip kb-agent" title="rodando nesta máquina"><span class="pnm">${esc(t.agent||'agente')}</span></span>`,
-    reqs:kbLocalReqs(t), seal:(typeof verifSealHtml==='function')?verifSealHtml(t):'', thumb:th.thumb, proofs:th.n, trav:tr?tr.tx:'', travTip:tr?tr.tip:'', ago:a.ago, agoTip:a.tip, drops:kbLocalDrops(t), acts, menu:true, ref:t };
+    reqs:kbLocalReqs(t), seal:(typeof verifSealHtml==='function')?verifSealHtml(t):'', thumb:th.thumb, proofs:th.n, trav:tr?tr.tx:'', travTip:tr?tr.tip:'', ago:a.ago, agoTip:a.tip, drops:kbLocalDrops(t), acts, menu:true, ref:t, live:kbLocalLive(t) };
 }
+// Redesenho Leve: o cartão de quem está RODANDO mostra, numa faixa de terminal, a última coisa que o agente fez
+function kbLocalLive(t){ if(!t || !['running','thinking'].includes(t.status)) return ''; let ev=null; try{ ev=typeof lastEventOf==='function'?lastEventOf(t.id):null; }catch(_){ }
+  return String((ev&&ev.text)||'trabalhando…').replace(/\s+/g,' ').trim().slice(0,140); }
 
 // ---- cartão do time (teamTasks) ----
 function kbActOf(t){ const a=(typeof teamActivity!=='undefined'&&teamActivity||[]).find(x=>x.task_id===t.id); return a||null; }
