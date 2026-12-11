@@ -474,7 +474,7 @@ try{
     /* marcar a caixa no painel conclui; recolher esconde o painel */
     { const cb=side.querySelector('.pdi:not(.feita) [data-pdfeita]'), id=cb.dataset.pdfeita; cb.checked=true; cb.dispatchEvent(new Event('change', { bubbles:true })); await sleep(250);
       await ok('pendências: marcar a caixa conclui', pdLista().find(x=>x.id===id).feita===true && /Concluídas \(\d\)/.test(side.textContent)); }
-    document.getElementById('cmdPainelBtn').click(); await sleep(300); const recolhido=document.getElementById('cmdSide').hidden && document.querySelector('.cmdpg').classList.contains('solo') && /ver pendências/.test(document.getElementById('cmdPainelBtn').textContent);
+    document.getElementById('cmdPainelBtn').click(); await sleep(300); const recolhido=document.getElementById('cmdSide').hidden && document.querySelector('.cmdpg').classList.contains('solo') && /Mostrar pendências/.test(document.getElementById('cmdPainelBtn').textContent);
     document.getElementById('cmdPainelBtn').click(); await sleep(300);
     await ok('pendências: o botão recolhe o painel (a conversa ocupa a tela) e traz de volta', recolhido && !!document.querySelector('#cmdSide .pdpn'));
     /* lembrete com material colado (09/12, uso real): a pendência fica curta, o material vai inteiro e dá pra ler depois */
