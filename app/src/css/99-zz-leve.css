@@ -1,0 +1,33 @@
+/* ===== REDESENHO "LEVE" (11/12) — camada de FORMA por cima de tudo =====
+   A cor vem só dos tokens (10-base.css). Aqui: cantos, respiro, botões, abas, lateral, cartões e o campo da conversa.
+   Ideia: menos caixas e faixas, mais ar; um único acento (verde do logo); a lateral no mesmo tom da página. */
+:root{ --r:14px; --r-sm:10px; --r-xs:7px; }
+
+/* botões: sem sombra, canto mais redondo, mais altos; o principal é tinta cheia */
+.btn{border:1px solid var(--border);border-radius:var(--r-sm);box-shadow:none;padding:7px 13px;transition:background .12s,border-color .12s}
+.btn:hover{background:var(--wash-2);border-color:var(--border-strong)}
+.btn.primary{border-color:transparent;font-weight:600}
+.btn.primary:hover{background:color-mix(in srgb,var(--primary) 88%,var(--bg));border-color:transparent}
+.in{border-radius:var(--r-sm);background:var(--surface-3)}
+
+/* abas do topo: sem faixa de cor — a barra é a própria página e a aba ativa é uma pílula */
+.tabbar{background:var(--bg);border-bottom:1px solid var(--border);padding:7px 10px;gap:4px}
+.tabbar .tab{border-radius:var(--r-sm);border:1px solid transparent;padding:6px 12px}
+.tabbar .tab:hover{background:var(--wash)}
+.tabbar .tab.on{background:var(--surface-3);border-color:var(--border);box-shadow:var(--shadow-sm)}
+
+/* lateral: mesmo chão da página, rótulos discretos (sem caixa alta), item ativo como cartão claro */
+.sidebar{border-right:1px solid var(--border)}
+.sbgrp{text-transform:none;letter-spacing:0;font-weight:500;margin-top:16px}
+#sidebar .sbitem{border-radius:var(--r-sm);border-color:transparent;background:transparent}
+#sidebar .sbitem:hover{background:var(--wash-2)}
+#sidebar .sbitem.on{background:var(--card-bg);box-shadow:var(--shadow-sm);font-weight:600}
+#sidebar .sbbig{border-radius:var(--r-sm);padding-top:9px;padding-bottom:9px}
+
+/* cartões: borda fina, sem sombra parada; a sombra aparece só ao passar o mouse */
+.fcard{border:1px solid var(--border);border-radius:var(--r);box-shadow:none;padding:14px 16px;transition:border-color .12s,box-shadow .12s}
+.fcard:hover{border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
+
+/* conversa da tarefa e terminal: o campo de escrever vira um cartão arredondado */
+.fwta,.cc-ta{border-radius:var(--r)}
+.tireply{border-top-color:transparent}
