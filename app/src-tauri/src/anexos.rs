@@ -272,7 +272,7 @@ mod planilha_tests {
             let cab = |v: &mut Vec<u8>| { v.extend_from_slice(&20u16.to_le_bytes()); v.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0x21, 0]); v.extend_from_slice(&crc.to_le_bytes()); v.extend_from_slice(&(b.len() as u32).to_le_bytes()); v.extend_from_slice(&(b.len() as u32).to_le_bytes()); v.extend_from_slice(&(nome.len() as u16).to_le_bytes()); v.extend_from_slice(&0u16.to_le_bytes()); };
             out.extend_from_slice(&0x0403_4b50u32.to_le_bytes()); cab(&mut out); out.extend_from_slice(nome.as_bytes()); out.extend_from_slice(b);
             central.extend_from_slice(&0x0201_4b50u32.to_le_bytes()); central.extend_from_slice(&20u16.to_le_bytes()); cab(&mut central);
-            central.extend_from_slice(&[0u8; 12]); central.extend_from_slice(&off.to_le_bytes()); central.extend_from_slice(nome.as_bytes()); n += 1;
+            central.extend_from_slice(&[0u8; 10]); central.extend_from_slice(&off.to_le_bytes()); central.extend_from_slice(nome.as_bytes()); n += 1;
         }
         let (ini, tam) = (out.len() as u32, central.len() as u32);
         out.extend_from_slice(&central); out.extend_from_slice(&0x0605_4b50u32.to_le_bytes()); out.extend_from_slice(&[0, 0, 0, 0]);

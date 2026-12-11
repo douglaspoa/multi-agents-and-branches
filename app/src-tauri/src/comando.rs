@@ -237,8 +237,7 @@ pub(crate) fn comando_caminho(home: &Path, entrada: &str) -> Result<PathBuf, Str
 pub(crate) fn comando_real(home: &Path, p: &Path) -> Result<PathBuf, String> {
     let (h, real) = (home.canonicalize().map_err(|e| e.to_string())?, p.canonicalize().map_err(|_| format!("não achei {}", p.display()))?);
     let rel = real.strip_prefix(&h).map_err(|_| "esse caminho aponta pra fora da sua pasta pessoal".to_string())?;
-    let mut comps = rel.components().map(|c| c.as_os_str().to_string_lossy().to_string());
-    if rel.components().next().map(|c| c.as_os_str() == "Library").unwrap_or(false) || comps.any(|c| c.starts_with('.')) { return Err("esse caminho aponta pra uma pasta fora do alcance (oculta ou Library)".into()); }
+    if rel.components().next().map(|c| c.as_os_str() == "Library").unwrap_or(false) || rel.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) { return Err("esse caminho aponta pra uma pasta fora do alcance (oculta ou Library)".into()); }
     Ok(real)
 }
 #[derive(Serialize)]
