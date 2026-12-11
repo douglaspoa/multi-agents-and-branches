@@ -856,8 +856,11 @@ fn libc_kill() -> i32 { 9 }
 /// Nota no feed quando o app encerra um terminal parado.
 pub const REAPED_NOTE: &str = "terminal parado encerrado (ninguém olhava) — reabre sozinho quando você voltar à tarefa";
 const REAP_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
-/// Padrão de Ajustes › termIdleMin (minutos; 0 = nunca encerra).
-pub const IDLE_MIN_DEFAULT: f64 = 15.0;
+/// Padrão de Ajustes › termIdleMin (minutos; 0 = nunca encerra). Era 15 min: no uso real (11/12) metade dos terminais
+/// encerrados era de conversa em que a pessoa VOLTOU a falar — pra ela, "a sessão fecha se eu demoro pra responder".
+pub const IDLE_MIN_DEFAULT: f64 = 240.0;
+/// Tarefa já ENCERRADA (integrada/cancelada…): ninguém vai responder ali — o terminal dela sai neste prazo curto.
+pub const DONE_IDLE_MS: i64 = 15 * 60_000;
 /// Teto de terminais vivos FORA DA TELA: passou, os parados mais antigos (≥ 1 min sem ninguém olhar) saem antes do prazo.
 pub const LIVE_CAP: usize = 8;
 static REAPED: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
@@ -881,14 +884,20 @@ pub struct ReapIn {
     pub fg_idle: bool,
     /// IA sem hooks de ocupado (gemini/opencode): só a saída diz se trabalha — exige silêncio do prazo inteiro
     pub no_hooks: bool,
+    /// a tarefa já foi encerrada (integrada, cancelada, abortada, concluída): prazo curto e primeira a sair no teto
+    pub done: bool,
 }
+/// Status em que a tarefa não espera mais resposta de ninguém.
+pub fn task_done(status: &str) -> bool { matches!(status, "merged" | "done" | "aborted" | "cancelled") }
 /// PURA: este terminal pode ser encerrado agora? `min_unseen` = há quanto tempo (ms) ninguém olha, no mínimo.
 pub fn reap_ok(r: &ReapIn, now: i64, min_unseen: i64) -> bool {
     if r.watchers > 0 || r.unseen_since <= 0 || r.busy || r.queued > 0 || !r.fg_idle { return false; }
+    let min_unseen = if r.done { min_unseen.min(DONE_IDLE_MS) } else { min_unseen };
     let quiet_ms = if r.no_hooks { min_unseen } else { min_unseen.min(60_000) };
     now - r.unseen_since >= min_unseen && now - r.last_out >= quiet_ms
 }
-/// PURA: quem encerrar. Parado há `idle_ms` sai; e, se ainda sobrarem mais de `cap` vivos, os parados mais antigos (≥ 1 min).
+/// PURA: quem encerrar. Parado há `idle_ms` sai (tarefa encerrada: 15 min); e, se ainda sobrarem mais de `cap` vivos,
+/// saem os parados (≥ 1 min) — primeiro os de tarefa ENCERRADA, depois os que ninguém olha há mais tempo.
 pub fn reap_pick(list: &[(String, ReapIn)], now: i64, idle_ms: i64, cap: usize) -> Vec<String> {
     if idle_ms <= 0 { return vec![]; }
     let mut out: Vec<String> = list.iter().filter(|(_, r)| reap_ok(r, now, idle_ms)).map(|(id, _)| id.clone()).collect();
@@ -896,7 +905,7 @@ pub fn reap_pick(list: &[(String, ReapIn)], now: i64, idle_ms: i64, cap: usize) 
     let left = list.iter().filter(|(id, r)| r.watchers == 0 && !out.contains(id)).count();
     if left > cap {
         let mut extra: Vec<&(String, ReapIn)> = list.iter().filter(|(id, r)| !out.contains(id) && reap_ok(r, now, 60_000.min(idle_ms))).collect();
-        extra.sort_by_key(|(_, r)| r.unseen_since);
+        extra.sort_by_key(|(_, r)| (!r.done, r.unseen_since));
         out.extend(extra.into_iter().take(left - cap).map(|(id, _)| id.clone()));
     }
     out
@@ -915,7 +924,8 @@ pub fn reap_in_with(s: &pty::PtySession, db: Option<&Path>, shell: bool) -> Reap
     let fg_idle = if shell && cli.is_empty() { shell_at_prompt(foreground_comm(s.pid).as_deref()).is_ok() } else { true };
     let at_prompt = shell && cli.is_empty();
     let ai = if cli.is_empty() { s.engine.clone() } else { cli };
-    ReapIn { watchers: s.watchers(), unseen_since, last_out, busy, queued: s.queue_len(), fg_idle, no_hooks: !at_prompt && !ai_has_hooks(&ai) }
+    let done = db.and_then(|d| open_rw(d).ok()).and_then(|c| c.query_row("SELECT status FROM task WHERE id=?1", params![s.task_id], |r| r.get::<_, String>(0)).ok()).map(|st| task_done(&st)).unwrap_or(false);
+    ReapIn { watchers: s.watchers(), unseen_since, last_out, busy, queued: s.queue_len(), fg_idle, no_hooks: !at_prompt && !ai_has_hooks(&ai), done }
 }
 fn reap_tick() {
     let Some(m) = mgr() else { return };
@@ -929,7 +939,7 @@ fn reap_tick() {
         let lk = open_lock(&id);
         let Ok(_g) = lk.try_lock() else { continue };
         reaped().lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
-        web_log(format!("[term] {id}: terminal parado fora da tela — encerrado (termIdleMin)"));
+        web_log(format!("[term] {id}: terminal parado fora da tela — encerrado (termIdleMin/teto)"));
         if !m.kill(&id) { reaped().lock().unwrap_or_else(|e| e.into_inner()).remove(&id); }
     }
 }
@@ -1370,13 +1380,45 @@ mod terminal_parado_tests {
     fn parado(desde: i64) -> ReapIn { ReapIn { unseen_since: desde, last_out: desde, fg_idle: true, ..Default::default() } }
 
     #[test]
-    fn prazo_de_ajustes_em_minutos_padrao_15_zero_desliga() {
+    fn prazo_de_ajustes_em_minutos_padrao_4h_zero_desliga() {
+        assert_eq!(IDLE_MIN_DEFAULT, 240.0, "padrão = 4 h: conversa em que a pessoa demora a responder não fecha");
         assert_eq!(idle_ms_of(None), (IDLE_MIN_DEFAULT * 60_000.0) as i64);
         assert_eq!(idle_ms_of(Some("15")), 15 * MIN);
         assert_eq!(idle_ms_of(Some("\"5\"")), 5 * MIN, "valor gravado como texto JSON");
         assert_eq!(idle_ms_of(Some("0")), 0, "0 = nunca encerra");
         assert_eq!(idle_ms_of(Some("-3")), 0);
-        assert_eq!(idle_ms_of(Some("lixo")), 15 * MIN, "lixo = padrão");
+        assert_eq!(idle_ms_of(Some("lixo")), 240 * MIN, "lixo = padrão");
+    }
+
+    #[test]
+    fn tarefa_aberta_espera_o_prazo_inteiro_e_a_encerrada_sai_em_15_min() {
+        use super::task_done;
+        let now = 1_000 * MIN;
+        // o caso real (11/12): a IA terminou o turno, a pessoa foi fazer outra coisa e voltou 40 min depois
+        assert!(!reap_ok(&parado(now - 40 * MIN), now, 240 * MIN), "tarefa aberta, 40 min fora da tela: o terminal fica");
+        assert!(reap_ok(&parado(now - 241 * MIN), now, 240 * MIN), "passou das 4 h: sai");
+        let encerrada = |desde| ReapIn { done: true, ..parado(desde) };
+        assert!(reap_ok(&encerrada(now - 16 * MIN), now, 240 * MIN), "tarefa integrada/cancelada: 15 min bastam");
+        assert!(!reap_ok(&encerrada(now - 10 * MIN), now, 240 * MIN));
+        assert!(!reap_ok(&encerrada(now - 4 * MIN), now, 5 * MIN), "prazo de Ajustes menor que 15 min vale pra encerrada também");
+        assert!(!reap_ok(&ReapIn { busy: true, ..encerrada(now - 60 * MIN) }, now, 240 * MIN), "trabalhando nunca sai, encerrada ou não");
+        for st in ["merged", "done", "aborted", "cancelled"] { assert!(task_done(st), "{st}"); }
+        for st in ["running", "thinking", "review", "needs-you", "plan-review", "error", "paused", "draft"] { assert!(!task_done(st), "{st} ainda espera alguém"); }
+    }
+
+    #[test]
+    fn no_teto_sai_primeiro_o_terminal_de_tarefa_encerrada() {
+        let now = 1_000 * MIN;
+        // 3 fora da tela, teto 2: a aberta é a que ninguém olha há MAIS tempo, mas quem sai é a encerrada
+        let list = vec![
+            ("aberta-antiga".to_string(), parado(now - 90 * MIN)),
+            ("encerrada".to_string(), ReapIn { done: true, ..parado(now - 3 * MIN) }),
+            ("aberta-nova".to_string(), parado(now - 2 * MIN)),
+        ];
+        assert_eq!(reap_pick(&list, now, 240 * MIN, 2), vec!["encerrada"]);
+        // sem encerrada pra tirar: vale a regra antiga, a que ninguém olha há mais tempo
+        let so_abertas: Vec<_> = list.iter().filter(|(id, _)| id != "encerrada").cloned().chain([("outra".to_string(), parado(now - 5 * MIN))]).collect();
+        assert_eq!(reap_pick(&so_abertas, now, 240 * MIN, 2), vec!["aberta-antiga"]);
     }
 
     #[test]

@@ -10,7 +10,7 @@
 //    placeholder; o que o PTY desenha vai pra uma fila e entra de UMA vez (RIS + retrato num único write — nunca
 //    reset() síncrono + write assíncrono, que pintava um quadro vazio: a "bugada") quando a IA terminou de desenhar.
 //    O foco vai pro xterm; o que se digitar no meio entra em ordem depois da troca. Terminal fora da tela e parado há
-//    termIdleMin (padrão 15 min) é encerrado no Rust (term.rs › reap_tick) — voltar à tarefa retoma de novo;
+//    termIdleMin (padrão 4 h; tarefa encerrada: 15 min) é encerrado no Rust (term.rs › reap_tick) — voltar à tarefa retoma de novo;
 //  - DeepSeek/gateway/Codex headless seguem com a Conversa.
 // Desempenho: um xterm por tarefa, criado na 1ª vez que aparece e REAPROVEITADO (o DOM é movido pro slot a cada
 // render); só recebe eventos enquanto está visível (term_attach/term_detach); o histórico só é relido quando o

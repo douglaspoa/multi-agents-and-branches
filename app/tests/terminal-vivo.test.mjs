@@ -90,7 +90,7 @@ test('confiança da pasta: barra com confiar (Enter) / sair (Esc), sem travar', 
 
 test('Ajustes: retomar sozinho (padrão ligado) e encerrar terminal parado (padrão 15 min, 0 = nunca)', () => {
   const A = new Function(cut(aj, '// encerrar terminal parado', 'function ajRenderModo(host){') + '\nreturn { AJ_TERM_IDLE, ajTermIdleOf };')();
-  assert.equal(A.ajTermIdleOf(undefined), '15'); assert.equal(A.ajTermIdleOf('"30"'), '30'); assert.equal(A.ajTermIdleOf('7'), '15'); assert.equal(A.ajTermIdleOf(0), '0');
+  assert.equal(A.ajTermIdleOf(undefined), '240'); assert.equal(A.ajTermIdleOf('"30"'), '30'); assert.equal(A.ajTermIdleOf('7'), '240'); assert.equal(A.ajTermIdleOf(0), '0');
   assert.ok(A.AJ_TERM_IDLE.some(([v, l]) => v === '0' && /nunca/.test(l)));
   assert.match(aj, /ajSetting\('termAutoResume', ta\.checked\?'1':'0'\)/);
   assert.match(aj, /ajSetting\('termIdleMin', ti\.value\)/);

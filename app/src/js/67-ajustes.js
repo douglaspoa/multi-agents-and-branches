@@ -450,8 +450,8 @@ function ajRenderCusto(host){
   bindClick('cfgSlotsM', ()=>step(-1)); bindClick('cfgSlotsP', ()=>step(1));
 }
 // encerrar terminal parado (term.rs › idle_ms_of: minutos, 0 = nunca; padrão 15)
-const AJ_TERM_IDLE=[['5','depois de 5 min'],['15','depois de 15 min (padrão)'],['30','depois de 30 min'],['60','depois de 1 hora'],['0','nunca']];
-function ajTermIdleOf(v){ const s=String(v==null?'':v).replace(/"/g,'').trim(); return AJ_TERM_IDLE.some(x=>x[0]===s)?s:'15'; }
+const AJ_TERM_IDLE=[['5','depois de 5 min'],['15','depois de 15 min'],['30','depois de 30 min'],['60','depois de 1 hora'],['240','depois de 4 horas (padrão)'],['480','depois de 8 horas'],['0','nunca']];
+function ajTermIdleOf(v){ const s=String(v==null?'':v).replace(/"/g,'').trim(); return AJ_TERM_IDLE.some(x=>x[0]===s)?s:'240'; }
 function ajRenderModo(host){
   host.innerHTML=ajSecHead('modo', 'Vale para as tarefas novas. As que já estão rodando continuam do jeito que começaram.')
     +`<div class="ajrc" role="radiogroup" aria-label="como as tarefas novas rodam" id="ajModeRc">
@@ -464,7 +464,7 @@ function ajRenderModo(host){
     +ajRow('Pausar a tarefa quando a IA repetir o mesmo erro', 'Desligado: a tarefa só avisa e segue. Ligado: a tarefa para logo depois do aviso, com o trabalho como está — você decide o próximo passo.', ajSw('cfgLoopPause', typeof loopPauseOn==='function' && loopPauseOn(), 'pausar'))
     +ajRow('Terminal vivo ao abrir a tarefa', 'Abrir uma tarefa parada retoma a sessão no terminal, pronta pra digitar. Não gasta nada até você mandar algo.', ajSw('cfgTermAuto', true, 'retomar sozinho'))
     +ajRow('Revisor automático no terminal', 'Quando a equipe tem revisor, ele entra no MESMO terminal depois da construção (você vê e pode comentar) e devolve as mudanças pra quem constrói — até 2 rodadas, dentro do teto. Experimental: desligado, peça em Revisão / PR.', ajSw('cfgTermRev', false, 'revisor entra sozinho'))
-    +ajRow('Encerrar terminal parado', 'Terminal de tarefa que você não está vendo, sem nada rodando, fecha depois desse tempo — volta sozinho quando você abrir a tarefa.', `<select class="in" id="cfgTermIdle" aria-label="encerrar terminal parado depois de">${AJ_TERM_IDLE.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')}</select>`)
+    +ajRow('Encerrar terminal parado', 'Terminal de tarefa aberta que você não está vendo, sem nada rodando, fecha depois desse tempo. O de tarefa já integrada ou cancelada fecha em 15 min. Volta sozinho quando você abrir a tarefa.', `<select class="in" id="cfgTermIdle" aria-label="encerrar terminal parado depois de">${AJ_TERM_IDLE.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')}</select>`)
     +`</div>`;
   let loaded, stored;
   const paint=v=>host.querySelectorAll('[data-ajmode]').forEach(b=>{ const on=b.dataset.ajmode===v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });

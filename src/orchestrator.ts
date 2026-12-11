@@ -2219,7 +2219,7 @@ export class Orchestrator {
     let failed = false;
     try {
       const chatRule = noAskTool(role.engine) ? Orchestrator.CHAT_RULE_TEXT : Orchestrator.CHAT_RULE_ASK;
-      const base = { cwd: task.worktree, spec, systemContext: ctx, role: role.role, agentName: role.name, dbFile: this.ws.dbFile, askTimeoutMin: 20, skillsRule: this.skillsContext(role), onAttempt: (a: ToolAttempt) => { loopTrack(this.store, taskId, a); } };
+      const base = { cwd: task.worktree, spec, systemContext: ctx, role: role.role, agentName: role.name, dbFile: this.ws.dbFile, askTimeoutMin: 0, /* a pergunta espera a pessoa o tempo que for (11/12): com 20 min ela se fechava sozinha e a conversa "sumia" */ skillsRule: this.skillsContext(role), onAttempt: (a: ToolAttempt) => { loopTrack(this.store, taskId, a); } };
       const input = sid
         ? { ...base, resume: { sessionId: sid, instruction: `${speakerTag(this.humanName())}\n${message}${chatRule}` } }
         : { ...base, promptOverride: `Você é ${role.name} (papel: ${role.role}) nesta tarefa, que JÁ FOI implementada nesta worktree. Atenda ao pedido do humano (não recomece do zero) — ${speakerTag(this.humanName())}\n${message}${this.historyDigest(taskId)}${chatRule}` };
@@ -2616,7 +2616,7 @@ export class Orchestrator {
       this.recordRoleRun(taskId, spec, role);
       const engine = this.engineFor(role.engine, role.model, spec.autonomy.approval);
       const ctx = `## Seu perfil (${role.name} · ${extraLabel(agent.kind)})\n${agent.persona}\n\n` + this.projectMemory(spec) + this.bus.buildContext(spec) + this.selfServe() + this.skillsContext(role) + this.issueContext(spec);
-      for await (const ev of engine.run({ cwd: task.worktree, spec, systemContext: ctx, role: role.role, agentName: role.name, dbFile: this.ws.dbFile, askTimeoutMin: 20, skillsRule: this.skillsContext(role), promptOverride: prompt + this.historyDigest(taskId), onAttempt: (a: ToolAttempt) => { loopTrack(this.store, taskId, a); } })) {
+      for await (const ev of engine.run({ cwd: task.worktree, spec, systemContext: ctx, role: role.role, agentName: role.name, dbFile: this.ws.dbFile, askTimeoutMin: 0, skillsRule: this.skillsContext(role), promptOverride: prompt + this.historyDigest(taskId), onAttempt: (a: ToolAttempt) => { loopTrack(this.store, taskId, a); } })) {
         if (ev.type === "session" || ev.type === "claim") continue;
         if (ev.type === "error") failed = true;
         this.store.addEvent(taskId, role.name, ev.type, ev.text, ev.ok, role.role, role.agentId);
