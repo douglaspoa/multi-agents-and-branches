@@ -231,11 +231,11 @@ function kbMesaBtnHtml(team, dis){ if(team || typeof mzCentralHtml!=='function')
 // botões Lista | Quadro (a barra da Central e a do alcance usam o mesmo par)
 function kbToggleHtml(team){
   const mesa=kbCentralMesa(team) && kbCentralNow(team), on=kbCentralNow(team) && !mesa;
-  return `<span class="kb-tog" role="group" aria-label="ver como"><button type="button" class="fvic${on?'':' on'}" data-kbview="list" title="Lista — ordenável, uma ação por linha" aria-label="ver em lista" aria-pressed="${!on}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h10" stroke-linecap="round"/></svg></button>`+
+  return `<span class="kb-tog" role="group" aria-label="ver como">${typeof cmdcBtnHtml==='function'?cmdcBtnHtml():''}<button type="button" class="fvic${on?'':' on'}" data-kbview="list" title="Lista — ordenável, uma ação por linha" aria-label="ver em lista" aria-pressed="${!on}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h10" stroke-linecap="round"/></svg></button>`+
     `<button type="button" class="fvic${on?' on':''}" data-kbview="board" title="Quadro — colunas por situação" aria-label="ver em quadro" aria-pressed="${on}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="3" width="3.4" height="10" rx="1"/><rect x="6.9" y="3" width="3.4" height="6.5" rx="1"/><rect x="11.3" y="3" width="3.4" height="8.4" rx="1"/></svg></button>`+
     kbMesaBtnHtml(team)+`</span>`;
 }
-function kbToggleWire(root){ (root||document).querySelectorAll('[data-kbview]').forEach(b=>b.onclick=()=>{ const v=b.dataset.kbview, on=v==='board'; if(v==='list' && typeof flowView!=='undefined' && flowView!=='table'){ flowView='table'; lsSet('flowView','table'); } kbCentralSet(v==='mesa'?'mesa':on); }); }
+function kbToggleWire(root){ (root||document).querySelectorAll('[data-kbview]').forEach(b=>b.onclick=()=>{ const v=b.dataset.kbview, on=v==='board'; if(v==='conversa' && typeof cmdcVai==='function') return cmdcVai('conversa'); if(v==='list' && typeof flowView!=='undefined' && flowView!=='table'){ flowView='table'; lsSet('flowView','table'); } kbCentralSet(v==='mesa'?'mesa':on); }); }
 // Minhas: tarefas desta máquina (já filtradas pela Central) + do time "com você" e "livres" (as mesmas seções da lista)
 function kbCentralMinhasHtml(tasks){
   const vms=(tasks||[]).map(kbLocalVm);

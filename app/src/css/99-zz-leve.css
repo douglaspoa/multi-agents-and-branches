@@ -289,3 +289,60 @@ html.te-on .fwcols.m-conversa .fwchat.tl{animation:lv-pop .28s var(--ease) both}
 .cmdtk-live::before{content:"› ";color:var(--term-live)}
 .cmdtk-live::after{content:"";display:inline-block;width:6px;height:11px;margin-left:5px;vertical-align:-1px;background:var(--term-live);animation:lv-caret 1.1s steps(1) infinite}
 @media (prefers-reduced-motion:reduce){.cmdtk.g-rodando .cmdtk-d,.cmdtk-live::after{animation:none}}
+
+/* ============ Comando na Central: visual da conversa (89-comando-central, 11/12) ============ */
+/* fundo: uma luz suave do acento no alto, como papel iluminado — só tokens */
+.cmdpg{background:
+  radial-gradient(820px 380px at 28% -120px, color-mix(in srgb, var(--accent) 13%, transparent), transparent 72%),
+  radial-gradient(620px 320px at 78% -160px, color-mix(in srgb, var(--tone-info) 10%, transparent), transparent 70%),
+  var(--bg)}
+.cmdchat{background:transparent}
+/* a conversa numa coluna de leitura, no meio */
+.cmdtopo,.cmdlog,.cmdcomp{width:100%;max-width:820px;margin-inline:auto}
+.cmdtopo{padding-top:26px;row-gap:12px}
+.cmdvisbox{flex:0 0 100%;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cmdvisbox .cmdpainelbtn{margin-left:auto;border-radius:999px}
+.cmdvisbox[hidden]{display:none}
+.cmdvis{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--wash)}
+.cmdvis-b{border:0;background:transparent;color:var(--text-2);font:inherit;font-size:var(--fs-sm);padding:5px 14px;border-radius:999px;cursor:pointer;transition:background .15s ease,color .15s ease}
+.cmdvis-b:hover{color:var(--text)}
+.cmdvis-b.on{background:var(--card-bg);color:var(--text);font-weight:600;box-shadow:var(--shadow-sm)}
+.cmdvis-b:focus-visible{outline:2px solid transparent;box-shadow:var(--ring)}
+.cmdtopo-t b{font-size:34px;letter-spacing:-.035em;line-height:1.05;
+  background:linear-gradient(92deg, var(--text) 30%, var(--accent) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cmdtopo-t span{font-size:var(--fs-md);color:var(--text-2)}
+.cmdtopo-b{border-radius:999px}
+.cmdtopo-b b{font-variant-numeric:tabular-nums}
+/* a fala do Comando: sem balão, texto solto; a sua: balão arredondado */
+.cmdmsg.bot .cmdbub{background:transparent;border:0;padding-left:0;box-shadow:none}
+.cmdmsg.you .cmdbub{border:0;background:var(--wash-2);border-radius:20px 20px 6px 20px;padding:10px 16px}
+.cmdmsg .cmdav{border-radius:50%;box-shadow:0 0 0 5px var(--accent-soft)}
+.cmdmsg{animation:cmdc-entra .28s ease both}
+@keyframes cmdc-entra{from{opacity:0;transform:translateY(6px)}}
+/* sugestões: fichas leves com a centelha */
+.cmdchips{gap:8px}
+.cmdchip{border-radius:999px;padding:7px 14px 7px 12px;background:var(--card-bg);border:1px solid var(--border);box-shadow:var(--shadow-sm);transition:transform .15s ease,border-color .15s ease}
+.cmdchip::before{content:"";display:inline-block;width:6px;height:6px;margin-right:8px;border-radius:50%;background:var(--accent);vertical-align:2px}
+.cmdchip:hover{transform:translateY(-1px);border-color:var(--accent);background:var(--card-bg)}
+/* a caixa de mensagem: cartão alto, com um aro de luz que acende ao focar */
+.cmdcomp{border-top:0;background:transparent;padding-bottom:18px}
+.cmdbar.cmdbox{position:relative;border-radius:26px;padding:16px 16px 12px;border-color:var(--border-strong);background:var(--card-bg);box-shadow:var(--shadow);transition:box-shadow .2s ease,border-color .2s ease}
+.cmdbar.cmdbox::before{content:"";position:absolute;inset:-1.5px;border-radius:inherit;padding:1.5px;pointer-events:none;opacity:0;transition:opacity .25s ease;
+  background:linear-gradient(120deg, var(--accent), var(--tone-info), var(--tone-ask), var(--accent));background-size:300% 100%;
+  -webkit-mask:linear-gradient(var(--text) 0 0) content-box, linear-gradient(var(--text) 0 0);-webkit-mask-composite:xor;mask:linear-gradient(var(--text) 0 0) content-box exclude, linear-gradient(var(--text) 0 0)}
+.cmdbar.cmdbox:focus-within{border-color:transparent;box-shadow:0 10px 34px -12px color-mix(in srgb, var(--accent) 45%, transparent),var(--shadow-sm)}
+.cmdbar.cmdbox:focus-within::before{opacity:1;animation:cmdc-aro 5s linear infinite}
+@keyframes cmdc-aro{to{background-position:300% 0}}
+.cmdbar.cmdbox textarea.in{font-size:var(--fs-md);line-height:1.5;min-height:28px;padding:2px 4px 10px;border:0;background:transparent;box-shadow:none}
+.cmdbox-row{gap:6px;align-items:center}
+.cmdbar .cmdclip,.cmdbar .cmdtool,.cmdbar .cmdmic{width:auto;height:32px;padding:0 12px 0 10px;gap:6px;border-radius:999px;border-color:transparent;background:var(--wash);color:var(--text-2);display:inline-flex;align-items:center;font-size:var(--fs-sm)}
+.cmdbar .cmdclip:hover,.cmdbar .cmdtool:hover,.cmdbar .cmdmic:hover{background:var(--wash-2);color:var(--text)}
+.cmdbar .cmdtool b{font-family:var(--mono);font-weight:600;color:var(--accent)}
+.cmdbar #cmdSend{width:38px;height:38px;padding:0;border-radius:50%;display:inline-grid;place-items:center;flex:none;box-shadow:0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent);transition:transform .15s ease}
+.cmdbar #cmdSend:hover:not(:disabled){transform:translateY(-1px) scale(1.04)}
+.cmdbar #cmdSend:disabled{box-shadow:none;opacity:.5}
+/* o painel da direita flutua sobre o fundo, como vidro */
+.cmdside{background:color-mix(in srgb, var(--surface) 82%, transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:22px;box-shadow:var(--shadow-sm)}
+.cmdtk{border-radius:16px}
+@media (max-width:900px){.cmdtopo-t b{font-size:26px}.cmdbar .cmdtool-t{display:none}.cmdbar .cmdclip,.cmdbar .cmdtool{padding:0 10px}}
+@media (prefers-reduced-motion:reduce){.cmdmsg,.cmdbar.cmdbox:focus-within::before{animation:none}.cmdchip,.cmdbar #cmdSend{transition:none}}
