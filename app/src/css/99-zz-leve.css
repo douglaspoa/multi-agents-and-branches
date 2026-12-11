@@ -267,3 +267,25 @@ html.te-on .fwcols.m-conversa .fwchat.tl{animation:lv-pop .28s var(--ease) both}
 .mz-dica b{font-size:var(--fs-lg);color:var(--text)}
 @media (max-width:900px){.mz-pecas{width:168px}}
 @media (prefers-reduced-motion:reduce){.mz.entra,.mz.entra .mz-no,.mz-fio.vivo,.mz-no.vivo::before{animation:none}}
+
+/* ============ Comando: as tarefas ao lado da conversa (89-comando-tarefas, 11/12) ============ */
+.cmdtks{display:flex;flex-direction:column;gap:12px;flex:none}
+.cmdtk-g{display:flex;flex-direction:column;gap:7px}
+.cmdtk-g h3{margin:2px 0 0}
+.cmdtk{display:flex;flex-direction:column;gap:6px;width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:14px;background:var(--bg);color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s ease,transform .15s ease,box-shadow .15s ease}
+.cmdtk:hover{border-color:var(--accent);transform:translateX(-2px);box-shadow:var(--shadow-sm)}
+.cmdtk:focus-visible{outline:2px solid transparent;box-shadow:var(--ring)}
+.cmdtk.sel{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cmdtk-l{display:flex;align-items:center;gap:8px;min-width:0}
+.cmdtk-l b{flex:1;min-width:0;font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmdtk-c{flex:none;font-family:var(--mono);font-size:var(--fs-xs);color:var(--muted)}
+.cmdtk-d{flex:none;width:8px;height:8px;border-radius:50%;background:var(--tone-ok)}
+.cmdtk.g-voce{border-color:var(--warn-line);background:var(--warn-bg)}
+.cmdtk.g-voce .cmdtk-d{background:var(--tone-ask)}
+.cmdtk.g-rodando .cmdtk-d{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);animation:cmdtk-pulsa 1.6s ease-in-out infinite}
+@keyframes cmdtk-pulsa{50%{box-shadow:0 0 0 6px transparent}}
+.cmdtk-n{font-size:var(--fs-xs);color:var(--text-2)}
+.cmdtk-live{display:block;padding:5px 10px;border-radius:9px;background:var(--term-bg);color:var(--term-fg);font-family:var(--mono);font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmdtk-live::before{content:"› ";color:var(--term-live)}
+.cmdtk-live::after{content:"";display:inline-block;width:6px;height:11px;margin-left:5px;vertical-align:-1px;background:var(--term-live);animation:lv-caret 1.1s steps(1) infinite}
+@media (prefers-reduced-motion:reduce){.cmdtk.g-rodando .cmdtk-d,.cmdtk-live::after{animation:none}}

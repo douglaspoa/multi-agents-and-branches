@@ -834,7 +834,9 @@ function cmdSideHtml(){ const t=CMD.sel?cmdTask(CMD.sel):null; if(CMD.sel && !t)
   const x=typeof cmdSideExtra==='function'?cmdSideExtra(t):''; // diff de um arquivo, provas ou radar (89-comando-poderes)
   if(x) return x;
   /* o lado direito é das PENDÊNCIAS da pessoa (09/12); a pessoa pode recolher o painel */
-  return (lsGet('cmdpainel')==='fechado' || typeof pdPainelHtml!=='function')?'':pdPainelHtml(); }
+  if(lsGet('cmdpainel')==='fechado') return '';
+  // 11/12: primeiro as TAREFAS (sua vez, trabalhando, entregue hoje — 89-comando-tarefas), depois as pendências
+  return (typeof cmdTarefasHtml==='function'?cmdTarefasHtml():'')+(typeof pdPainelHtml==='function'?pdPainelHtml():''); }
 
 // ---------- histórico da sessão (o MESMO term_history do terminal; incremental) ----------
 function cmdHistLoad(id){ const h=CMD.hist[id]; if(h && h.busy) return; const at=h&&h.at||0; if(h && Date.now()-at<4000) return;
@@ -999,7 +1001,7 @@ function cmdAgoraHtml(c){ return cmdAgoraItens(c).map(i=>`<button type="button" 
 function cmdMount(){
   const pg=$id('comandoPage'); if(!pg || CMD.mounted) return; CMD.mounted=true;
   pg.innerHTML=`<div class="cmdpg"><section class="cmdchat" aria-label="Comando">
-      <header class="cmdtopo"><div class="cmdtopo-t"><b>Comando</b><span>Pergunte ou mande fazer. Os números são do projeto aberto: clique num deles pra perguntar.</span></div><div class="cmdtopo-n" id="cmdAgoraN"></div><button type="button" class="btn sm quiet cmdpainelbtn" id="cmdPainelBtn" title="mostrar ou esconder as suas pendências"></button></header>
+      <header class="cmdtopo"><div class="cmdtopo-t"><b>Comando</b><span>Pergunte ou mande fazer. Os números são do projeto aberto: clique num deles pra perguntar.</span></div><div class="cmdtopo-n" id="cmdAgoraN"></div><button type="button" class="btn sm quiet cmdpainelbtn" id="cmdPainelBtn" title="mostrar ou esconder as tarefas e as suas pendências"></button></header>
       <div class="cmdlog" id="cmdLog" aria-live="polite"></div>
       <div class="cmdcomp">${typeof cmdHudHtml==='function'?cmdHudHtml():''}<div class="cmdchips">${CMD_CHIPS.map(c=>`<button type="button" class="cmdchip" data-cmdchip="${escA(c)}">${esc(c)}</button>`).join('')}</div>
         <div class="cmdvozst" id="cmdVozSt" role="status" aria-live="polite" hidden></div><div class="cmdac" id="cmdAc" role="listbox" aria-label="sugestões" hidden></div><form class="cmdbar cmdbox" id="cmdForm"><div class="attrow cmdpend" id="cmdPend" style="display:none" aria-label="anexos desta mensagem"></div><textarea class="in" id="cmdQ" rows="1" placeholder="${CMD_PH}" autocomplete="off" spellcheck="false" aria-label="comando"></textarea><div class="cmdbox-row"><button type="button" class="btn sm cc-clip cmdclip" id="cmdAtt" title="anexar print, PDF ou arquivo — ou cole (⌘V) / arraste pra cá" aria-label="anexar">${typeof CHAT_CLIP_SVG!=='undefined'?CHAT_CLIP_SVG:'+'}</button><select class="in cmdvoz cmdvozfx" id="cmdVozFx" hidden aria-label="tratamento da voz" title="Tratamento aplicado à voz — tudo feito aqui na máquina"></select><select class="in cmdvoz" id="cmdVoz" hidden aria-label="voz que lê as respostas" title="Voz que lê as respostas — as que você baixa em Ajustes do Sistema › Acessibilidade › Conteúdo Falado aparecem aqui"></select><button type="button" class="btn sm cmdmic" id="cmdMic" aria-pressed="false"></button><span class="cmdbox-sp"></span><button type="button" class="btn sm" id="cmdStop" style="display:none">${IC.stop||''} parar</button><button class="btn primary sm" id="cmdSend">enviar</button></div></form></div>
@@ -1322,7 +1324,7 @@ function cmdPaint(down){
     try{ if(typeof apRestore==='function') apRestore(side); }catch(_){ } }
   const st=$id('cmdStop'), sd=$id('cmdSend'); if(st) st.style.display=(CMD.busy||(CMD.asking&&CMD.pv))?'':'none'; if(sd) sd.disabled=CMD.busy; if(typeof cmdHudPaint==='function') cmdHudPaint();
   { const ag=$id('cmdAgoraN'); if(ag){ let h=''; try{ h=cmdAgoraHtml(flowCounts((typeof state!=='undefined'&&state.tasks)||[])); }catch(_){ } if(ag.__h!==h){ ag.__h=h; ag.innerHTML=h; } } }
-  { const pb=$id('cmdPainelBtn'); if(pb){ const n=(typeof pdLista==='function'?pdLista().filter(p=>!p.feita).length:0), fechado=lsGet('cmdpainel')==='fechado', tx=(fechado?'Mostrar pendências':'Esconder pendências')+(n&&fechado?' ('+n+')':''); if(pb.textContent!==tx) pb.textContent=tx; pb.setAttribute('aria-pressed', String(!fechado)); } }
+  { const pb=$id('cmdPainelBtn'); if(pb){ const n=(typeof pdLista==='function'?pdLista().filter(p=>!p.feita).length:0), fechado=lsGet('cmdpainel')==='fechado', tx=(fechado?'Mostrar tarefas e pendências':'Esconder tarefas e pendências')+(n&&fechado?' ('+n+')':''); if(pb.textContent!==tx) pb.textContent=tx; pb.setAttribute('aria-pressed', String(!fechado)); } }
   // a pergunta aberta da tarefa selecionada: a MESMA folha do terminal, encaixada no painel
   if(typeof tlAskPaint==='function') log.querySelectorAll('[data-tlinline]').forEach(slot=>{ const t=cmdTask(slot.dataset.tlinline); if(t) try{ tlAskPaint(t); }catch(e){ console.warn('comando ask', e); } });
 }
