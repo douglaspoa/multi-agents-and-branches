@@ -38,9 +38,10 @@
 #issuesBtn .trk-dot{display:none!important} /* o selo de issues novas virou o contador .sbcnt (75) */
 .helpk{margin-left:auto;flex:none;font:500 11px var(--code,var(--mono));color:var(--muted);box-shadow:inset 0 0 0 1px var(--border-strong);border-radius:4px;padding:0 5px;line-height:16px}
 /* Abertas: a lista de demandas (renderRail) sem o cabeçalho próprio nem a linha do projeto atual (o seletor no topo diz) */
-/* revisão da interface (11/12): a lista cabia 5 linhas (190px) e escondia o que estava rodando; agora ocupa o dobro */
-#sidebar #rail{padding-top:2px;max-height:min(46vh,420px);overflow:auto;overscroll-behavior:contain}
-@media (max-height:820px){ #sidebar #rail{max-height:min(34vh,250px)} }
+/* a lista NÃO rola sozinha: a lateral tem UMA rolagem só (.sbscroll). Com rolagem própria + overscroll-behavior:contain
+   ela prendia a roda do mouse — o ponteiro em cima da lista (mais da metade do miolo) não deixava voltar ao menu de cima
+   nem descer até Padrões do time. As linhas já têm teto (12 abertas + 4 concluídas), então a altura é limitada. */
+#sidebar #rail{padding-top:2px;max-height:none;overflow:visible}
 /* grupos da lista: Precisa de você · Pronta pra revisar · Rodando agora · Na fila · Concluídas */
 #rail .rgrp{display:flex;align-items:baseline;gap:6px;margin:9px 12px 1px 18px;font:600 var(--fs-xs) var(--ui);color:var(--muted)}
 #rail .rgrp:first-child{margin-top:3px}
