@@ -87,7 +87,7 @@ test('cartão de confirmação: quem demora não perde o pedido — o cartão co
   const { readFileSync } = await import('node:fs');
   const ag = readFileSync(new URL('../src/js/89-comando-agente.js', import.meta.url), 'utf8'), cm = readFileSync(new URL('../src/js/89-comando.js', import.meta.url), 'utf8');
   assert.ok(!/não confirmou a tempo/.test(ag), 'a recusa automática por tempo saiu');
-  assert.match(ag, /if\(CMDAG\.on && !m\.done\)\{ m\.tarde=true;/, 'passou o prazo com o agente vivo: marca "tarde", não "não"');
+  assert.match(ag, /if\(\(CMDAG\.on\|\|remoto\) && !m\.done\)\{ m\.tarde=true;/, 'passou o prazo com o agente vivo: marca "tarde", não "não"');
   assert.match(ag, /AINDA NÃO respondeu ao cartão[^']*NÃO peça a mesma ação de novo/, 'a IA sabe que nada foi feito e que não deve repetir o pedido');
   assert.match(ag, /pushNotif\('O Comando espera a sua confirmação', cmdAgCartaoTx\(p\), null\)/);
   assert.match(cm, /m\.tarde&&!m\.done\?'<p class="cmdhint cmdplan-tarde">/, 'o cartão diz que continua valendo');

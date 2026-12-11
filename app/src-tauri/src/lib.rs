@@ -49,6 +49,7 @@ mod term_hist;
 mod pty_e2e;
 mod usage_ledger;
 mod vigia;
+mod conector;
 mod comando;
 use comando::*;
 mod tarefas;
@@ -5097,6 +5098,13 @@ pub fn run() {
             comando_log,
             comando_portavoz,
             comando_agente,
+            conector::conector_status,
+            conector::conector_ligar,
+            conector::conector_desligar,
+            conector::conector_revogar,
+            conector::conector_ponte_ler,
+            conector::conector_ponte_responder,
+            conector::conector_acesso_responder,
             vigia::vigia_config,
             vigia::vigia_config_salvar,
             vigia::vigia_repo_conferir,
