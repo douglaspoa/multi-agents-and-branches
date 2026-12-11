@@ -205,6 +205,134 @@ pub(crate) fn comando_anexos_em(agente: &Path, paths: &[String]) -> Result<Vec<S
     }
     Ok(out)
 }
+// ---------- ARQUIVOS DO COMPUTADOR (11/12) ----------
+// O agente do Comando só enxerga a pasta dele. Pra "veja o xls que está em Downloads" ele ganhou duas leituras:
+// listar uma pasta da PESSOA e trazer UM arquivo pro alcance dele. Só dentro da pasta pessoal, nunca em pasta
+// oculta (.ssh, .aws, .config…) nem em ~/Library — é onde moram chaves e senhas.
+/// "Downloads", "/Downloads", "~/Downloads/x.xls", "documentos" → caminho real dentro da pasta pessoal. Puro (não toca o disco).
+pub(crate) fn comando_caminho(home: &Path, entrada: &str) -> Result<PathBuf, String> {
+    let e = entrada.trim().trim_matches(|c| c == '"' || c == '\'' || c == '`');
+    if e.is_empty() { return Err("diga a pasta ou o arquivo (ex.: Downloads)".into()); }
+    let h = home.display().to_string();
+    let rel = if let Some(r) = e.strip_prefix("~/") { r.to_string() } else if e == "~" { String::new() }
+        else if let Some(r) = e.strip_prefix(&format!("{h}/")) { r.to_string() } else if e == h { String::new() }
+        else { e.trim_start_matches('/').to_string() };
+    let mut partes: Vec<String> = Vec::new();
+    for (i, p) in rel.split('/').filter(|x| !x.is_empty()).enumerate() {
+        if p == "." { continue; }
+        if p == ".." { return Err("caminho com “..” não é aceito".into()); }
+        if p.starts_with('.') { return Err("pastas e arquivos ocultos (que começam com ponto) ficam fora do alcance".into()); }
+        let nome = if i == 0 { match p.to_lowercase().as_str() {
+            "downloads" | "download" | "transferências" | "transferencias" => "Downloads".to_string(),
+            "desktop" | "mesa" | "área de trabalho" | "area de trabalho" => "Desktop".to_string(),
+            "documents" | "documentos" => "Documents".to_string(),
+            "library" | "biblioteca" => return Err("a pasta Library (dados e chaves dos apps) fica fora do alcance".into()),
+            _ => p.to_string() } } else { p.to_string() };
+        partes.push(nome);
+    }
+    Ok(partes.iter().fold(home.to_path_buf(), |a, p| a.join(p)))
+}
+/// O caminho REAL (atalhos resolvidos) tem que continuar dentro da pasta pessoal e fora de pasta oculta/Library:
+/// um atalho em Downloads apontando pra ~/.ssh ou /etc não vira porta dos fundos.
+pub(crate) fn comando_real(home: &Path, p: &Path) -> Result<PathBuf, String> {
+    let (h, real) = (home.canonicalize().map_err(|e| e.to_string())?, p.canonicalize().map_err(|_| format!("não achei {}", p.display()))?);
+    let rel = real.strip_prefix(&h).map_err(|_| "esse caminho aponta pra fora da sua pasta pessoal".to_string())?;
+    let mut comps = rel.components().map(|c| c.as_os_str().to_string_lossy().to_string());
+    if rel.components().next().map(|c| c.as_os_str() == "Library").unwrap_or(false) || comps.any(|c| c.starts_with('.')) { return Err("esse caminho aponta pra uma pasta fora do alcance (oculta ou Library)".into()); }
+    Ok(real)
+}
+#[derive(Serialize)]
+pub(crate) struct ComandoItem { nome: String, caminho: String, pasta: bool, tamanho: u64, mexido: u64 }
+/// O que tem numa pasta da pessoa: mais novos primeiro, até 80; `filtro` = pedaço do nome (ex.: "xls").
+#[tauri::command(async)]
+pub(crate) fn comando_pasta(pasta: String, filtro: Option<String>) -> Result<Vec<ComandoItem>, String> {
+    comando_pasta_em(Path::new(&home_dir_s()), &pasta, filtro.as_deref())
+}
+pub(crate) fn comando_pasta_em(home: &Path, pasta: &str, filtro: Option<&str>) -> Result<Vec<ComandoItem>, String> {
+    let dir = comando_caminho(home, pasta)?;
+    if !dir.is_dir() { return Err(format!("não achei a pasta {}", dir.display())); }
+    let dir = comando_real(home, &dir)?;
+    let f = filtro.unwrap_or("").trim().to_lowercase();
+    let mut itens: Vec<ComandoItem> = std::fs::read_dir(&dir).map_err(|e| format!("não consegui abrir {}: {e}", dir.display()))?.flatten().filter_map(|e| {
+        let nome = e.file_name().to_string_lossy().to_string();
+        if nome.starts_with('.') || (!f.is_empty() && !nome.to_lowercase().contains(&f)) { return None; }
+        let m = e.metadata().ok()?;
+        let mexido = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+        Some(ComandoItem { caminho: e.path().display().to_string(), nome, pasta: m.is_dir(), tamanho: if m.is_dir() { 0 } else { m.len() }, mexido })
+    }).collect();
+    itens.sort_by(|a, b| b.mexido.cmp(&a.mexido));
+    itens.truncate(80);
+    Ok(itens)
+}
+/// Traz UM arquivo da pessoa pro alcance do agente (cópia em anexos/) e o descreve como um anexo: texto e planilha
+/// já vêm lidos; imagem e PDF o agente abre pelo caminho relativo devolvido em `rel`.
+#[tauri::command(async)]
+pub(crate) fn comando_arquivo(caminho: String) -> Result<Attachment, String> {
+    comando_arquivo_em(Path::new(&home_dir_s()), &comando_agente_dir(), &caminho)
+}
+pub(crate) fn comando_arquivo_em(home: &Path, agente: &Path, caminho: &str) -> Result<Attachment, String> {
+    let src = comando_caminho(home, caminho)?;
+    if !src.is_file() { return Err(format!("não achei o arquivo {}", src.display())); }
+    let src = comando_real(home, &src)?;
+    if std::fs::metadata(&src).map(|m| m.len()).unwrap_or(0) > 25_000_000 { return Err("arquivo maior que 25 MB".into()); }
+    let rels = comando_anexos_em(agente, &[src.display().to_string()])?;
+    let rel = rels.into_iter().next().filter(|r| !r.is_empty()).ok_or("não consegui copiar o arquivo")?;
+    let dest = agente.join(&rel);
+    let nome = src.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| "arquivo".into());
+    let mut a = describe_attachment(&dest, nome, rel)?;
+    a.data_url = None; // a miniatura não vai pro agente
+    Ok(a)
+}
+#[cfg(test)]
+mod comando_arquivos_tests {
+    use super::*;
+    #[test]
+    fn caminho_fica_na_pasta_pessoal_e_fora_do_que_guarda_chaves() {
+        let h = Path::new("/Users/fulana");
+        let ok = |e: &str| comando_caminho(h, e).unwrap().display().to_string();
+        assert_eq!(ok("Downloads"), "/Users/fulana/Downloads");
+        assert_eq!(ok("/Downloads"), "/Users/fulana/Downloads", "a pessoa escreve /Downloads querendo a dela");
+        assert_eq!(ok("downloads/Relatorio Final.xls"), "/Users/fulana/Downloads/Relatorio Final.xls");
+        assert_eq!(ok("~/Documents/a.pdf"), "/Users/fulana/Documents/a.pdf");
+        assert_eq!(ok("/Users/fulana/Desktop"), "/Users/fulana/Desktop");
+        assert_eq!(ok("documentos"), "/Users/fulana/Documents");
+        assert_eq!(ok("`mesa`"), "/Users/fulana/Desktop");
+        for ruim in ["", "~/.ssh/id_rsa", ".aws", "Downloads/../.ssh", "Library/Keychains", "~/Library", "Documents/.env"] {
+            assert!(comando_caminho(h, ruim).is_err(), "tinha que recusar {ruim:?}");
+        }
+        // caminho de OUTRA pessoa/sistema cai dentro da pasta pessoal (não escapa): /etc/passwd → ~/etc/passwd
+        assert_eq!(ok("/etc/passwd"), "/Users/fulana/etc/passwd");
+    }
+    #[test]
+    fn lista_a_pasta_filtra_e_traz_o_arquivo_lido() {
+        let d = std::env::temp_dir().join(format!("sf-cmd-arq-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (home, ag) = (d.join("casa"), d.join("agente"));
+        std::fs::create_dir_all(home.join("Downloads").join("sub")).unwrap();
+        std::fs::write(home.join("Downloads").join("pedidos.csv"), "cliente;total\nLoja A;10\n").unwrap();
+        std::fs::write(home.join("Downloads").join("foto.png"), b"x").unwrap();
+        std::fs::write(home.join("Downloads").join(".oculto"), b"x").unwrap();
+        let todos = comando_pasta_em(&home, "/Downloads", None).unwrap();
+        let nomes: Vec<&str> = todos.iter().map(|i| i.nome.as_str()).collect();
+        assert!(nomes.contains(&"pedidos.csv") && nomes.contains(&"foto.png") && nomes.contains(&"sub") && !nomes.contains(&".oculto"), "{nomes:?}");
+        assert!(todos.iter().find(|i| i.nome == "sub").unwrap().pasta);
+        let so = comando_pasta_em(&home, "downloads", Some("CSV")).unwrap();
+        assert_eq!(so.len(), 1); assert_eq!(so[0].tamanho, 24);
+        assert!(comando_pasta_em(&home, "NaoExiste", None).is_err());
+        let a = comando_arquivo_em(&home, &ag, "Downloads/pedidos.csv").unwrap();
+        assert_eq!(a.kind, "text"); assert!(a.text.as_deref().unwrap().contains("Loja A")); assert!(a.rel.starts_with("anexos/pedidos"));
+        assert!(ag.join(&a.rel).is_file(), "a cópia fica na pasta do agente");
+        assert!(comando_arquivo_em(&home, &ag, "Downloads/sub").is_err(), "pasta não é arquivo");
+        assert!(comando_arquivo_em(&home, &ag, "Downloads/.oculto").is_err());
+        #[cfg(unix)]
+        { std::fs::create_dir_all(home.join(".ssh")).unwrap(); std::fs::write(home.join(".ssh").join("chave"), b"segredo").unwrap(); std::fs::write(d.join("fora.txt"), b"fora").unwrap();
+          std::os::unix::fs::symlink(home.join(".ssh").join("chave"), home.join("Downloads").join("atalho.txt")).unwrap();
+          std::os::unix::fs::symlink(d.join("fora.txt"), home.join("Downloads").join("fora.txt")).unwrap();
+          assert!(comando_arquivo_em(&home, &ag, "Downloads/atalho.txt").is_err(), "atalho pra pasta oculta não passa");
+          assert!(comando_arquivo_em(&home, &ag, "Downloads/fora.txt").is_err(), "atalho pra fora da pasta pessoal não passa"); }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
 #[cfg(all(test, unix))]
 mod comando_orfao_tests {
     use super::*;

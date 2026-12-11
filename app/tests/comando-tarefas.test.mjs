@@ -42,3 +42,17 @@ test('comando: "trabalhando agora" é só quem deu notícia há pouco, e só do 
   assert.match(src, /daqui=new Set\(minhas\.map/); assert.match(src, /needs\.filter\(n=>daqui\.has\(n\.id\)\)/); assert.match(src, /flowLiveTasks\(minhas\)/);
   assert.match(src, /poe\(t, 'parada', 'sem novidade do agente há '/);
 });
+
+test('comando: o agente lista uma pasta do computador e traz um arquivo (planilha já lida)', () => {
+  const ag = read('js/89-comando-agente.js'), anx = read('js/89-comando-anexos.js'), mcp = readFileSync(new URL('../src-tauri/comando-mcp.mjs', import.meta.url), 'utf8');
+  const P = new Function(ag.slice(ag.indexOf('/** A listagem de uma pasta em texto'), ag.indexOf('/** As ações que entram na ferramenta "agir"')) + '\nreturn cmdPastaTexto;')();
+  const agora = Date.parse('2026-12-11T15:00:00Z');
+  const t = P('Downloads', 'xls', [{ nome: 'embarques.xls', caminho: '/Users/fulana/Downloads/embarques.xls', pasta: false, tamanho: 20480, mexido: agora - 5 * 60000 }, { nome: 'antigos', caminho: '/Users/fulana/Downloads/antigos', pasta: true, tamanho: 0, mexido: agora - 3 * 86400000 }], agora);
+  assert.match(t, /Em “Downloads” com “xls” no nome \(2, mais novos primeiro\)/); assert.match(t, /embarques\.xls \(20 KB, mexido há 5 min\) — \/Users\/fulana\/Downloads\/embarques\.xls/); assert.match(t, /\[pasta\] antigos — /);
+  assert.match(P('Mesa', '', [], agora), /Nada em “Mesa”\. Diga isso à pessoa; não invente/);
+  for (const k of ['pasta_do_computador', 'arquivo_do_computador']) { assert.ok(mcp.includes('"' + k + '"'), 'no esquema: ' + k); assert.ok(ag.includes(k + ":'"), 'no app: ' + k); }
+  assert.match(mcp, /filtro: \{ type: "string"/); assert.match(ag, /invoke\('comando_pasta'/); assert.match(ag, /invoke\('comando_arquivo'/);
+  assert.match(ag, /NÃO peça o caminho: liste com ver pasta_do_computador/);
+  const B = new Function(anx.slice(anx.indexOf('// @anexos-puro-inicio'), anx.indexOf('// @anexos-puro-fim')) + '\nreturn cmdAnexosBloco;')();
+  assert.match(B([{ name: 'embarques.xls', kind: 'text', size: 2048, text: '## Aba: A\nnavio\tcontainer\n', truncated: true }]), /embarques\.xls \(text, 2 KB\) — PLANILHA lida pelo app[^\n]*— TRUNCADO[^\n]*conteúdo:\n<<<\n## Aba: A/);
+});

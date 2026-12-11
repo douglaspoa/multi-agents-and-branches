@@ -67,6 +67,12 @@ pub(crate) fn describe_attachment(dest: &PathBuf, name: String, rel: String) -> 
     let mut text = None;
     let mut truncated = false;
     let mut data_url = None;
+    // PLANILHA (11/12): xls/xlsx não é texto e a IA não abria — o app lê as abas e manda como texto (colunas por tabulação).
+    // Se não der pra ler (arquivo protegido/corrompido), segue como arquivo comum.
+    let mut kind = kind;
+    if PLANILHA_EXT.contains(&ext_l.as_str()) && size <= 25_000_000 {
+        if let Ok((t, cortou)) = planilha_texto(dest, 60_000) { text = Some(t); truncated = cortou; kind = "text"; }
+    }
     if kind == "text" && size <= 2_000_000 {
         if let Ok(s) = std::fs::read_to_string(dest) {
             const MAX: usize = 60_000;
@@ -90,6 +96,35 @@ pub(crate) fn describe_attachment(dest: &PathBuf, name: String, rel: String) -> 
         data_url = Some(format!("data:{mime};base64,{}", base64_encode(&bytes)));
     }
     Ok(Attachment { rel, path: dest.display().to_string(), name, kind: kind.to_string(), size, text, truncated, data_url })
+}
+
+pub(crate) const PLANILHA_EXT: [&str; 5] = ["xls", "xlsx", "xlsm", "xlsb", "ods"];
+/// Uma planilha como TEXTO: cada aba com o nome e o tamanho, linhas com as células separadas por tabulação.
+/// Devolve (texto, cortou). Linhas vazias no fim e colunas vazias à direita não entram.
+pub(crate) fn planilha_texto(arq: &Path, max: usize) -> Result<(String, bool), String> {
+    use calamine::Reader;
+    let mut wb = calamine::open_workbook_auto(arq).map_err(|e| e.to_string())?;
+    let nomes = wb.sheet_names().to_vec();
+    let (mut out, mut cortou, mut letras) = (String::new(), false, 0usize);
+    'abas: for nome in nomes {
+        let Ok(r) = wb.worksheet_range(&nome) else { continue };
+        let linhas: Vec<String> = r.rows().map(|row| {
+            let mut cs: Vec<String> = row.iter().map(|c| c.to_string().replace(['\t', '\n', '\r'], " ").trim().to_string()).collect();
+            while cs.last().map(|c| c.is_empty()).unwrap_or(false) { cs.pop(); }
+            cs.join("\t")
+        }).collect();
+        let ate = linhas.iter().rposition(|l| !l.is_empty()).map(|i| i + 1).unwrap_or(0);
+        let cab = format!("## Aba: {nome} ({ate} linhas × {} colunas)\n", r.width());
+        letras += cab.chars().count(); out.push_str(&cab);
+        for l in &linhas[..ate] {
+            let n = l.chars().count() + 1;
+            if letras + n > max { cortou = true; break 'abas; }
+            letras += n; out.push_str(l); out.push('\n');
+        }
+        out.push('\n');
+    }
+    if out.trim().is_empty() { return Err("planilha sem conteúdo".into()); }
+    Ok((out, cortou))
 }
 
 /// Anexo a partir de um ARQUIVO do disco (botão "anexar").
@@ -214,4 +249,51 @@ pub(crate) async fn import_agent_files(app: tauri::AppHandle) -> Vec<serde_json:
         }
     }
     out
+}
+
+#[cfg(test)]
+mod planilha_tests {
+    use super::*;
+    /// Um .xlsx mínimo de verdade (zip sem compressão, montado à mão) com 2 abas: prova que a planilha vira texto.
+    fn xlsx_minimo(dest: &Path) {
+        use std::io::Write;
+        let arquivos: Vec<(&str, String)> = vec![
+            ("[Content_Types].xml", r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>"#.into()),
+            ("_rels/.rels", r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#.into()),
+            ("xl/workbook.xml", r#"<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Embarques" sheetId="1" r:id="rId1"/><sheet name="Resumo" sheetId="2" r:id="rId2"/></sheets></workbook>"#.into()),
+            ("xl/_rels/workbook.xml.rels", r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>"#.into()),
+            ("xl/worksheets/sheet1.xml", r#"<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>navio</t></is></c><c r="B1" t="inlineStr"><is><t>container</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Estrela do Sul</t></is></c><c r="B2"><v>42</v></c></row></sheetData></worksheet>"#.into()),
+            ("xl/worksheets/sheet2.xml", r#"<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>total</t></is></c><c r="B1"><v>1</v></c></row></sheetData></worksheet>"#.into()),
+        ];
+        fn crc32(b: &[u8]) -> u32 { let mut c = !0u32; for &x in b { c ^= x as u32; for _ in 0..8 { c = if c & 1 != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 }; } } !c }
+        let (mut out, mut central, mut n) = (Vec::<u8>::new(), Vec::<u8>::new(), 0u16);
+        for (nome, txt) in &arquivos {
+            let (b, off, crc) = (txt.as_bytes(), out.len() as u32, crc32(txt.as_bytes()));
+            let cab = |v: &mut Vec<u8>| { v.extend_from_slice(&20u16.to_le_bytes()); v.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0x21, 0]); v.extend_from_slice(&crc.to_le_bytes()); v.extend_from_slice(&(b.len() as u32).to_le_bytes()); v.extend_from_slice(&(b.len() as u32).to_le_bytes()); v.extend_from_slice(&(nome.len() as u16).to_le_bytes()); v.extend_from_slice(&0u16.to_le_bytes()); };
+            out.extend_from_slice(&0x0403_4b50u32.to_le_bytes()); cab(&mut out); out.extend_from_slice(nome.as_bytes()); out.extend_from_slice(b);
+            central.extend_from_slice(&0x0201_4b50u32.to_le_bytes()); central.extend_from_slice(&20u16.to_le_bytes()); cab(&mut central);
+            central.extend_from_slice(&[0u8; 12]); central.extend_from_slice(&off.to_le_bytes()); central.extend_from_slice(nome.as_bytes()); n += 1;
+        }
+        let (ini, tam) = (out.len() as u32, central.len() as u32);
+        out.extend_from_slice(&central); out.extend_from_slice(&0x0605_4b50u32.to_le_bytes()); out.extend_from_slice(&[0, 0, 0, 0]);
+        out.extend_from_slice(&n.to_le_bytes()); out.extend_from_slice(&n.to_le_bytes()); out.extend_from_slice(&tam.to_le_bytes()); out.extend_from_slice(&ini.to_le_bytes()); out.extend_from_slice(&0u16.to_le_bytes());
+        std::fs::File::create(dest).unwrap().write_all(&out).unwrap();
+    }
+    #[test]
+    fn planilha_anexada_vira_texto_com_as_abas() {
+        let d = std::env::temp_dir().join(format!("sf-planilha-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("embarques.xlsx"); xlsx_minimo(&f);
+        let (t, cortou) = planilha_texto(&f, 60_000).unwrap();
+        assert!(!cortou); assert!(t.contains("## Aba: Embarques (2 linhas × 2 colunas)"), "{t}");
+        assert!(t.contains("navio\tcontainer\nEstrela do Sul\t42\n"), "{t}"); assert!(t.contains("## Aba: Resumo") && t.contains("total\t1"), "{t}");
+        let (curto, cortou) = planilha_texto(&f, 60).unwrap(); assert!(cortou && curto.contains("navio") && !curto.contains("Resumo"), "{curto}");
+        let a = describe_attachment(&f, "embarques.xlsx".into(), "x/embarques.xlsx".into()).unwrap();
+        assert_eq!(a.kind, "text"); assert!(a.text.unwrap().contains("Estrela do Sul"));
+        // o que não é planilha de verdade continua arquivo comum (não quebra o anexo)
+        let ruim = d.join("quebrada.xls"); std::fs::write(&ruim, b"isto nao e uma planilha").unwrap();
+        let b = describe_attachment(&ruim, "quebrada.xls".into(), "x/quebrada.xls".into()).unwrap();
+        assert_eq!(b.kind, "file"); assert!(b.text.is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

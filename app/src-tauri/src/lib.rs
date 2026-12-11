@@ -5109,6 +5109,8 @@ pub fn run() {
             vigia::vigia_publicar, vigia::vigia_lido, vigia::vigia_feitos,
             vigia::vigia_comentar,
             comando_anexos,
+            comando_pasta,
+            comando_arquivo,
             pendencias_ler,
             pendencias_gravar,
             comando_agente_stop,

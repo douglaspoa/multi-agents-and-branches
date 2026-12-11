@@ -143,6 +143,7 @@ const CMD_TIPO={ ask:'tem uma pergunta pra você', bad:'parou com erro', rev:'te
 function cmdFalaUtil(s){ s=String(s||'').replace(/\s+/g,' ').trim(); return s.length>=25 && !/^(no response requested|nenhuma resposta (foi )?solicitada|ok|entendido|certo|feito)[.!]?$/i.test(s) && !/^(api error|error:|request (timed out|failed)|overloaded)/i.test(s); }
 // ===== PLANO: o pedido da pessoa vira uma lista de passos, cada um com sua ação e suas tarefas =====
 const CMD_ACOES={
+  pasta_pc:'listar uma pasta do computador da pessoa (alvo = pasta)', arquivo_pc:'trazer um arquivo do computador da pessoa pra ler (alvo = caminho)',
   status:'mostrar como estão todos os agentes', abertas:'mostrar só as tarefas abertas', esperando:'mostrar o que espera a pessoa', erros:'mostrar as que pararam com erro',
   fila_issues:'mostrar as issues do painel que não viraram tarefa', epicos:'listar os épicos', epico:'mostrar um épico (alvo = nome)', epico_acao:'agir no épico (alvo = nome; texto = comecar | liberar | verificar | entregar)',
   tarefa:'mostrar o estado real de tarefas', porque:'dizer por que tarefas pararam', feito:'mostrar o que foi feito em tarefas', provas:'mostrar as provas/prints de tarefas', link:'pegar links (issue, PR, branch) de tarefas', abrir:'abrir a tela de UMA tarefa',
