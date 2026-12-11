@@ -51,3 +51,6 @@ document.addEventListener('click', e=>{
   const q=$id('cmdQ'); if(!q) return; const r=cmdcInsere(q.value, q.selectionStart, q.selectionEnd, b.dataset.cmdins);
   q.value=r.v; q.focus(); try{ q.setSelectionRange(r.pos, r.pos); }catch(_){ } q.dispatchEvent(new Event('input', { bubbles:true }));
 });
+// ao abrir o app a aba Central já está ativa e ninguém chama showActiveView: a conversa entra aqui
+function cmdcAoAbrir(){ try{ if(cmdcNaCentral() && cmdcOn()) showActiveView(); }catch(_){ } }
+if(document.readyState==='complete') setTimeout(cmdcAoAbrir, 0); else window.addEventListener('load', ()=>setTimeout(cmdcAoAbrir, 0));
