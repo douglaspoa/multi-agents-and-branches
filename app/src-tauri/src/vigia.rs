@@ -422,7 +422,10 @@ pub(crate) fn chave_mudanca(titulo: &str) -> String {
             let mut j = i; while j < cs.len() && cs[j].is_ascii_uppercase() { j += 1; }
             if (2..=10).contains(&(j - i)) && j + 1 < cs.len() && cs[j] == '-' && cs[j + 1].is_ascii_digit() {
                 let mut k = j + 1; while k < cs.len() && cs[k].is_ascii_digit() { k += 1; }
-                if k == cs.len() || !cs[k].is_ascii_alphanumeric() { return cs[i..k].iter().collect(); }
+                // sigla técnica com número ("UTF-8", "SHA-256") não é código de issue
+                let sigla: String = cs[i..j].iter().collect();
+                let tecnica = ["UTF", "ISO", "SHA", "MD", "TLS", "SSL", "HTTP", "RFC", "UTC", "ES", "AES", "RSA", "IEEE", "CVE"].contains(&sigla.as_str());
+                if !tecnica && (k == cs.len() || !cs[k].is_ascii_alphanumeric()) { return cs[i..k].iter().collect(); }
             }
             i = j.max(i + 1);
         } else { i += 1; }
@@ -726,7 +729,10 @@ pub(crate) fn publica(reg: &serde_json::Value, auto: &str, corpo: &str, sha: &st
         if !tem_corpo { return nada("não havia texto pra comentar"); }
         corpo.trim().chars().take(60000).collect::<String>()
     } else { format!("Aprovado pelo Vigia de PRs (Starfork): não encontrei brecha de segurança, código mal escrito nem função usada do jeito errado no commit `{curto}`.\n\n_Revisão feita por IA — não substitui a revisão de uma pessoa._") };
-    let arq = std::env::temp_dir().join(format!("starfork-vigia-auto-{}-{n}.md", std::process::id()));
+    // um arquivo por publicação: dois repositórios com PR de mesmo número publicando juntos escreviam no mesmo arquivo
+    // (e um mandava o texto do outro) — o nome leva o repositório e um contador
+    static VEZ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let arq = std::env::temp_dir().join(format!("starfork-vigia-auto-{}-{}-{n}-{}.md", std::process::id(), pasta_de(&slug), VEZ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     std::fs::write(&arq, &texto).map_err(|e| e.to_string())?;
     let manda = |evento: &str| gh(&["api".into(), "--method".into(), "POST".into(), format!("repos/{slug}/pulls/{n}/reviews"), "-f".into(), format!("commit_id={sha}"), "-f".into(), format!("event={evento}"), "-F".into(), format!("body=@{}", arq.display())]);
     let mut fez = if o_que == "aprovar" { "aprovou" } else { "comentou" };
