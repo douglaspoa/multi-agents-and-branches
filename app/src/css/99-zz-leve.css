@@ -31,3 +31,17 @@
 /* conversa da tarefa e terminal: o campo de escrever vira um cartão arredondado */
 .fwta,.cc-ta{border-radius:var(--r)}
 .tireply{border-top-color:transparent}
+
+/* ---- movimento (curto, só transform/opacity; "reduzir movimento" corta tudo pela regra global do 10-base) ---- */
+/* abrir uma tela: ela sobe 6px e aparece */
+@keyframes lv-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+[id$="Overlay"],.pane{animation:lv-in .2s var(--ease) both}
+/* apertar um botão: ele afunda um pouco */
+.btn{transition:background .12s,border-color .12s,transform .08s}
+.btn:active{transform:scale(.97)}
+/* cartão: levanta 1px ao passar o mouse */
+.fcard{transition:border-color .12s,box-shadow .12s,transform .12s var(--ease)}
+.fcard:hover{transform:translateY(-1px)}
+/* abas e itens da lateral: a troca de fundo é suave */
+.tabbar .tab{transition:background .15s,box-shadow .15s,color .15s}
+#sidebar .sbitem{transition:background .12s,box-shadow .12s}
