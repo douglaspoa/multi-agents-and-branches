@@ -93,18 +93,31 @@ const TI_AIS=[ { id:'claude', label:'Claude Code', short:'Claude' }, { id:'codex
 function tiModelShort(m){ const s=String(m||'').trim(); const k=s.match(/\b(opus|sonnet|haiku)\b/i); return k?k[1].toLowerCase():s.replace(/[^\w.:/-]/g,''); }
 /** Comando recomendado pra esta tarefa: o do backend (TermInfo.recommended) ou montado do motor/modelo da tarefa. */
 function tiRecommended(rec, engineKind, model){
-  if(rec && rec.command) return { ai:String(rec.ai||engineKind||'claude'), model:tiModelShort(rec.model), command:String(rec.command) };
+  // raw = a versão como a tarefa guarda (id inteiro, ex. claude-opus-5-5) — o seletor de versão e a troca usam ela;
+  // model = o nome curto, só pra mostrar
+  if(rec && rec.command) return { ai:String(rec.ai||engineKind||'claude'), model:tiModelShort(rec.model), raw:String(rec.model||'').trim(), command:String(rec.command) };
   const ai=TI_AIS.some(x=>x.id===engineKind)?engineKind:'claude'; const m=tiModelShort(model);
-  return { ai, model:m, command:'starfork ia '+ai+(m?' --modelo '+m:'') };
+  return { ai, model:m, raw:String(model||'').trim(), command:'starfork ia '+ai+(m?' --modelo '+m:'') };
 }
 // "Claude · sonnet" — o MESMO formato no seletor e no recomendado (o modelo vem só do recomendado)
 // (alias cru "opus"/"sonnet" vira "Opus"/"Sonnet" — a doca dizia "Claude · opus" e o cabeçalho "Opus 5.5")
 function tiAiLabel(ai, model){ const x=TI_AIS.find(a=>a.id===ai); const m=String(model||''); return (x?x.short:String(ai||''))+(m?' · '+(/^[a-z]+$/.test(m)?m[0].toUpperCase()+m.slice(1):m):''); }
 // seletor da IA: a que está rodando (cli; '' = shell sem IA). Só a IA do recomendado leva o modelo (uma fonte só).
 function tiAiSelHtml(cli, rec){
-  const opts=TI_AIS.map(x=>`<option value="${x.id}"${x.id===cli?' selected':''}>${esc(tiAiLabel(x.id, x.id===rec.ai?rec.model:'')+(x.exp?' (experimental)':''))}</option>`).join('');
+  const opts=TI_AIS.map(x=>`<option value="${x.id}"${x.id===cli?' selected':''}>${esc(tiAiLabel(x.id, (x.id===rec.ai && !tiModelsOf(x.id).length)?rec.model:'')+(x.exp?' (experimental)':''))}</option>`).join('');
   const odd=cli && !TI_AIS.some(x=>x.id===cli) ? `<option value="${escA(cli)}" selected>${esc(cli)}</option>` : '';
   return `<select class="tiai" data-ti="ai" aria-label="IA rodando no terminal — trocar" title="a IA que roda no terminal — trocar (ou digite starfork ia &lt;nome&gt; no terminal)">${cli===''?'<option value="" selected disabled>shell (sem IA)</option>':''}${odd}${opts}<option value="__cmd">Outro comando…</option></select>`;
+}
+/** As versões que dá pra escolher pra cada IA do terminal — a MESMA lista da Nova demanda (AI_ENGINES). Sem lista: []. */
+function tiModelsOf(ai){ const e=(typeof AI_ENGINES!=='undefined'?AI_ENGINES:[]).find(x=>x.id===ai); return (e&&e.models)||[]; }
+/** Seletor de VERSÃO, ao lado do da IA (11/12: só dava pra escolher "opus" ou "codex", nunca a versão).
+ *  cli: a IA do terminal ('' = shell) · rec: o recomendado ({ai, raw}) · cur: a versão em uso, quando se sabe. */
+function tiModelSelHtml(cli, rec, cur){
+  const ai=cli||rec.ai, ms=tiModelsOf(ai); if(!ms.length) return '';
+  const atual=String(cur!=null?cur:(ai===rec.ai?(rec.raw||''):'')), tem=ms.some(m=>m.id===atual);
+  const opts=ms.map(m=>`<option value="${escA(m.id)}"${m.id===atual?' selected':''}>${esc(m.name+(m.tag?' — '+m.tag:''))}</option>`).join('');
+  const odd=!tem && atual ? `<option value="${escA(atual)}" selected>${esc(atual)}</option>` : '';
+  return `<select class="tiai tiver" data-ti="model" data-ai="${escA(ai)}" aria-label="Versão da IA — trocar" title="a versão do modelo — trocar reabre a IA nesta versão">${odd}${opts}<option value="__id">Outro id…</option></select>`;
 }
 /** Anexo salvo (rel dentro da worktree) → menção que o Claude Code lê. Nome com espaço vai entre aspas. */
 function tiAtRef(rel){ const r=String(rel||'').replace(/^\.\//,'').replace(/[\x00-\x1f\x7f]/g,''); if(!r) return ''; return (/\s/.test(r)?'@"'+r.replace(/"/g,'')+'"':'@'+r)+' '; }
@@ -195,10 +208,10 @@ function tiDelivHtml1(d, o){
 function tiAiRowHtml(o){
   const cli=o.cli==null?o.rec.ai:o.cli; const rl=tiAiLabel(o.rec.ai, o.rec.model); // sem terminal vivo: a IA da tarefa (o recomendado)
   const cmd=`<span class="tirecd">ou digite: <code title="${escA(o.rec.command)}">${esc(o.rec.command)}</code></span>`;
-  if(o.shell) return `<div class="tiairow shell" role="status"><span class="tishell">a IA parou</span><button type="button" class="btn sm primary" data-ti="rec" title="${escA('roda no terminal: '+o.rec.command)}">Continuar com ${esc(rl)}</button>${cmd}<span class="sp"></span>${tiAiSelHtml('', o.rec)}</div>`;
+  if(o.shell) return `<div class="tiairow shell" role="status"><span class="tishell">a IA parou</span><button type="button" class="btn sm primary" data-ti="rec" title="${escA('roda no terminal: '+o.rec.command)}">Continuar com ${esc(rl)}</button>${cmd}<span class="sp"></span>${tiAiSelHtml('', o.rec)}${tiModelSelHtml('', o.rec, o.cur)}</div>`;
   const exp=TI_AIS.some(x=>x.id===cli && x.exp) ? `<span class="tiaiexp">sem chips automáticos nem custo — a IA usa os comandos starfork</span>` : '';
   const recBtn=(cli===o.rec.ai) ? '' : `<span class="tireck">recomendado:</span><button type="button" class="btn sm" data-ti="rec" title="${escA('roda no terminal: '+o.rec.command)}">${esc(rl)}</button>`;
-  return `<div class="tiairow">${tiAiSelHtml(cli, o.rec)}${o.adv||''}${recBtn}${exp}<span class="sp"></span><span class="tiaihint">ou digite <code>starfork ia &lt;nome&gt;</code> no terminal</span></div>`;
+  return `<div class="tiairow">${tiAiSelHtml(cli, o.rec)}${tiModelSelHtml(cli, o.rec, o.cur)}${o.adv||''}${recBtn}${exp}<span class="sp"></span><span class="tiaihint">ou digite <code>starfork ia &lt;nome&gt;</code> no terminal</span></div>`;
 }
 /** Chips da vez pra mostrar: some com a IA no meio de um turno (busy) e depois do clique (usedId). */
 function tiChipsFor(evs, usedId, busy){ if(busy) return null; const s=tiSuggest(evs); return (!s || s.id===usedId) ? null : s; }
@@ -230,8 +243,10 @@ function tiRec(t){ const s=TI.stat[t.id]; return tiRecommended(s&&s.recommended,
 function tiAiRow(t){ const s=TI.stat[t.id]; const st=TERM[t.id]; const live=!!(st && st.alive);
   // "shell (sem IA)" só com o PTY VIVO e nada rodando nele; sem terminal vivo o seletor mostra a IA da tarefa
   // shell: o "Continuar com…" mora na faixa Responder (tiReplyHtml) — aqui fica só o seletor, sem repetir o botão
-  if(live && s && s.alive && s.cli==='') return `<div class="tiairow">${tiAiSelHtml('', tiRec(t))}${tiAdvChip(t)}</div>`;
-  return tiAiRowHtml({ cli:(live && s && s.alive && typeof s.cli==='string')?s.cli:null, taskAi:tiTaskAi(t), rec:tiRec(t), shell:false, adv:tiAdvChip(t) }); }
+  if(live && s && s.alive && s.cli==='') return `<div class="tiairow">${tiAiSelHtml('', tiRec(t))}${tiModelSelHtml('', tiRec(t), tiCurModel(t))}${tiAdvChip(t)}</div>`;
+  return tiAiRowHtml({ cli:(live && s && s.alive && typeof s.cli==='string')?s.cli:null, taskAi:tiTaskAi(t), rec:tiRec(t), cur:tiCurModel(t), shell:false, adv:tiAdvChip(t) }); }
+// a versão que a pessoa escolheu AQUI por último (até o retrato da tarefa trazer ela no recomendado)
+function tiCurModel(t){ const c=TI.pick && TI.pick[t.id]; if(!c) return null; const s=TI.stat[t.id]; const cli=(s && s.alive && typeof s.cli==='string' && s.cli)?s.cli:tiRec(t).ai; return c.ai===cli?c.model:null; }
 // CONSELHEIRO da tarefa (advisor do Claude Code): troca aqui e vale na próxima abertura da IA (retomar/turno novo)
 function tiAdvChip(t){ if(!t || tiTaskAi(t)!=='claude' || typeof advNorm!=='function') return ''; const a=advNorm(t.spec&&t.spec.advisor), n=(ADV_OPTS.find(x=>x.id===a)||ADV_OPTS[0]).name;
   return `<button type="button" class="tiadv${a?' on':''}" data-ti="adv" aria-haspopup="menu" title="${escA(ADV_WHY)}">Conselheiro: <b>${esc(a?n:'desligado')}</b></button>`; }
@@ -263,15 +278,18 @@ async function tiStatRefresh(t, force){
   const id=t.id; if(!force && Date.now()-(TI.statAt[id]||0)<2500) return; TI.statAt[id]=Date.now();
   try{ const s=await invokeQuiet('term_status', { taskId:id }); if(s){ TI.stat[id]=s; const t2=tiTask(id); tiAiRowPaint(t2); tiChipsPaint(t2); } }catch(_){ }
 }
-function tiAiRowPaint(t){ const box=$id('tiAiRow'), dock=$id('tiDock'); if(!t || !box || !dock || dock.dataset.task!==t.id || box.contains(document.activeElement)) return; const h=tiAiRow(t); if(box.__html!==h){ box.__html=h; box.innerHTML=h; } }
+function tiAiRowPaint(t){ const box=$id('tiAiRow'), dock=$id('tiDock'); if(!t || !box || !dock || dock.dataset.task!==t.id || box.contains(document.activeElement)) return; if(!TI.cdx && typeof aiCodexRefresh==='function'){ TI.cdx=1; aiCodexRefresh().then(()=>{ const b=$id('tiAiRow'); if(b) b.__html=''; tiAiRowPaint(t); }).catch(()=>{}); } // versões reais do Codex instalado
+  const h=tiAiRow(t); if(box.__html!==h){ box.__html=h; box.innerHTML=h; } }
 /** Troca a IA do terminal (term_switch_ai: o backend fecha a IA/shell e reabre o shell já ligando a escolhida). */
-async function tiSwitchAi(taskId, ai, model){
+async function tiSwitchAi(taskId, ai, model, versao){
   const t=tiTask(taskId); if(!t) return;
   if(ai==='__cmd'){ tiAiRowReset(t); tlFocusTerm(taskId); termSayLine(taskId, 'digite o comando no terminal — ex.: starfork ia gemini, starfork ia codex, ou qualquer comando do shell', '36'); return; }
   if(!await tiBusyOk(taskId)){ tiAiRowReset(t); return; }
   try{ await invoke('term_switch_ai', { taskId, ai, model:model||null }); }
   catch(e){ showErr(e, 'Não consegui trocar a IA do terminal'); tiAiRowReset(t); return; }
-  toast('abrindo '+((TI_AIS.find(x=>x.id===ai)||{}).label||ai)+' no terminal…', 'info');
+  if(ai!=='__cmd'){ TI.pick=TI.pick||{}; if(versao) TI.pick[taskId]={ ai, model:String(model||'') }; else delete TI.pick[taskId]; }
+  const nomeV=versao ? ((tiModelsOf(ai).find(m=>m.id===String(model||''))||{}).name||String(model||'')) : '';
+  toast('abrindo '+((TI_AIS.find(x=>x.id===ai)||{}).label||ai)+(nomeV?' · '+nomeV:'')+' no terminal…', 'info');
   if(typeof termGoLive==='function') termGoLive(taskId);
   setTimeout(()=>tiStatRefresh(t, true), 1500);
   tlFocusTerm(taskId);
@@ -404,7 +422,12 @@ function tiDockHtml(t){
 function tiWire(t){
   const dock=$id('tiDock'); if(dock){ dock.__chips=tiChipsHtml(t); dock.onclick=(e)=>tiDockClick(t.id, e); dock.onkeydown=(e)=>tiReplyKey(t.id, e);
     const row=$id('tiAiRow'); if(row) row.__html=tiAiRow(t);
-    dock.onchange=(e)=>{ const sel=e.target.closest('[data-ti="ai"]'); if(!sel) return; const ai=sel.value; sel.blur(); const r=tiRec(t); tiSwitchAi(t.id, ai, ai===r.ai?r.model:null); };
+    dock.onchange=(e)=>{
+      const ver=e.target.closest('[data-ti="model"]');
+      if(ver){ const m=ver.value, ai=ver.dataset.ai; ver.blur();
+        if(m==='__id'){ tiAiRowReset(t); tlFocusTerm(t.id); termSayLine(t.id, 'pra usar outra versão, digite no terminal: starfork ia '+ai+' --modelo <id do modelo>', '36'); return; }
+        tiSwitchAi(t.id, ai, m, true); return; }
+      const sel=e.target.closest('[data-ti="ai"]'); if(!sel) return; const ai=sel.value; sel.blur(); const r=tiRec(t); tiSwitchAi(t.id, ai, ai===r.ai?(r.raw||r.model):null); };
     if(TI.stat[t.id]===undefined) tiStatRefresh(t, true); }
   const col=document.querySelector(`[data-tlwrap="${CSS.escape(t.id)}"] .tlcol`);
   if(TI.sheet && TI.sheet.taskId===t.id && col){ const el=TI.sheet.el; if(el.parentNode!==col){ const back=!document.activeElement || document.activeElement===document.body; col.appendChild(el); if(back) tiSheetFocus(); } }

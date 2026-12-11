@@ -6,7 +6,8 @@
 const AI_CLAUDE_MODELS=[
   {id:'',name:'Padrão da assinatura',tag:'auto'},
   {id:'opus',name:'Opus',tag:'alias · mais capaz'}, {id:'sonnet',name:'Sonnet',tag:'alias · equilíbrio'}, {id:'haiku',name:'Haiku',tag:'alias · mais veloz'},
-  {id:'claude-fable-5-1',name:'Fable 5.1',tag:'id fixo'}, {id:'claude-opus-5-5',name:'Opus 5.5',tag:'id fixo · mais novo'}, {id:'claude-opus-5',name:'Opus 5',tag:'id fixo'}, {id:'claude-sonnet-5',name:'Sonnet 5',tag:'id fixo'},
+  {id:'claude-fable-5-2',name:'Fable 5.2',tag:'id fixo · mais capaz'}, {id:'claude-fable-5-1',name:'Fable 5.1',tag:'id fixo'}, {id:'claude-opus-5-5',name:'Opus 5.5',tag:'id fixo · mais novo'}, {id:'claude-opus-5',name:'Opus 5',tag:'id fixo'},
+  {id:'claude-sonnet-5-5',name:'Sonnet 5.5',tag:'id fixo'}, {id:'claude-sonnet-5',name:'Sonnet 5',tag:'id fixo'}, {id:'claude-haiku-5-5',name:'Haiku 5.5',tag:'id fixo'},
   {id:'claude-opus-4-8',name:'Opus 4.8',tag:'id fixo'}, {id:'claude-haiku-4-5-20251001',name:'Haiku 4.5',tag:'id fixo'},
 ];
 // Codex: a lista REAL vem do Codex instalado (~/.codex/models_cache.json, via codex_models) — esta é só a reserva
