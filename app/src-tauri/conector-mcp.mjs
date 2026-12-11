@@ -199,7 +199,7 @@ export function criaConector(opts) {
   const server = createServer((req, res) => { atende(req, res).catch((e) => { try { json(res, /grande demais/.test(String(e && e.message)) ? 413 : 500, { error: "erro interno" }); } catch (_) { } }); });
   return {
     server, ponte,
-    /** Escuta SÓ em 127.0.0.1 — nunca em 0.0.0.0. */
+    /** Escuta SÓ em 127.0.0.1 — nunca em todas as interfaces. */
     ouvir: () => new Promise((ok, no) => { server.once("error", no); server.listen(porta, "127.0.0.1", () => { porta = server.address().port; ok(porta); }); }),
     fechar: () => new Promise((ok) => server.close(() => ok())),
     get porta() { return porta; },
