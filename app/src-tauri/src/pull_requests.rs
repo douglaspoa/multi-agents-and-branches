@@ -1486,7 +1486,9 @@ pub(crate) async fn pick_ref_files(app: tauri::AppHandle) -> Vec<String> {
     let (tx, rx) = std::sync::mpsc::channel();
     app.dialog()
         .file()
-        .add_filter("Documentos", &["pdf", "md", "markdown", "txt", "png", "jpg", "jpeg", "gif", "webp", "svg"])
+        // 11/12: planilha e dados também (xls ficava cinza no seletor — não dava pra anexar); "Todos" pra qualquer outro
+        .add_filter("Documentos, planilhas e imagens", &["pdf", "md", "markdown", "txt", "csv", "xls", "xlsx", "xlsm", "xlsb", "ods", "json", "xml", "log", "png", "jpg", "jpeg", "gif", "webp", "svg"])
+        .add_filter("Todos os arquivos", &["*"])
         .pick_files(move |p| {
             let _ = tx.send(p);
         });
