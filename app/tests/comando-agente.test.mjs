@@ -98,3 +98,18 @@ test('cartão de confirmação: quem demora não perde o pedido — o cartão co
   assert.equal(tx({ acao: 'criar_issue', titulo: 'Frete por CEP' }), 'criar_issue Frete por CEP');
   assert.equal(tx(null), 'ação');
 });
+
+test('barra "Agora" do Comando: os números da Central viram botões que perguntam por eles', async () => {
+  const { readFileSync } = await import('node:fs');
+  const cm = readFileSync(new URL('../src/js/89-comando.js', import.meta.url), 'utf8');
+  const F = new Function('esc', 'escA', cm.slice(cm.indexOf('function cmdAgoraItens'), cm.indexOf('function cmdMount')) + '\nreturn { cmdAgoraItens, cmdAgoraHtml };')((x) => String(x), (x) => String(x));
+  const it = F.cmdAgoraItens({ aguardando: 1, rodando: 2, prontas: 0, hoje: 3 });
+  assert.deepEqual(it.map((i) => [i.k, i.n]), [['voce', 1], ['rodando', 2], ['revisar', 0], ['hoje', 3]]);
+  const h = F.cmdAgoraHtml({ aguardando: 1, rodando: 2, prontas: 0, hoje: 3 });
+  assert.match(h, /data-k="voce" data-cmdchip="O que está me esperando\?"[^>]*><b>1<\/b> precisa de você</);
+  assert.match(h, /class="cmdtopo-b z" data-k="revisar"[^>]*><b>0<\/b> prontas pra revisar</, 'zero fica apagado, mas no lugar');
+  assert.match(h, /<b>3<\/b> concluídas hoje</);
+  assert.equal(F.cmdAgoraItens(null).reduce((a, i) => a + i.n, 0), 0);
+  assert.match(cm, /cmdAgoraHtml\(flowCounts\(/, 'a mesma contagem da Central — nada de conta própria');
+  assert.ok(!/'recolher'\)\+/.test(cm) && /'Mostrar pendências':'Esconder pendências'/.test(cm), 'o botão do painel diz o que faz');
+});
