@@ -27,6 +27,7 @@ test('central: ganchos — uma tela só, com volta, e nada de nome repetido', ()
   assert.match(idx, /89-comando-tarefas\.js"><\/script>\s*<script src="js\/89-comando-central\.js"/);
   assert.match(src, /openTab=function\(kind\)\{ if\(kind==='comando'/, 'abrir o Comando leva pra aba Central, não cria outra aba');
   assert.match(src, /showActiveView=function\(\)\{[\s\S]*cmdcNaCentral\(\) && cmdcOn\(\)[\s\S]*classList\.add\('astab'\)/);
+  assert.match(cm, /function cmdAtiva\(\)\{[^\n]*t\.kind==='flow' && typeof cmdcOn==='function' && cmdcOn\(\)/, 'a Central na conversa conta como Comando à vista (voz e avisos dependem disso)');
   assert.match(kb, /cmdcBtnHtml\(\):''\}<button/); assert.match(kb, /v==='conversa' && typeof cmdcVai==='function'\) return cmdcVai\('conversa'\)/);
   assert.match(qf, /cmdcBtnHtml\(\):''\)\+/, 'a barra da Central tem o botão que volta pra conversa');
   assert.match(cm, /<b id="cmdOla">Comando<\/b>/); assert.match(cm, /data-cmdins="@"[\s\S]{0,200}data-cmdins="\/"/); assert.match(cm, /id="cmdSend" aria-label="enviar"/);

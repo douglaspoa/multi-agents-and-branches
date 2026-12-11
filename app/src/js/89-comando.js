@@ -1329,7 +1329,7 @@ function cmdPaint(down){
   if(typeof tlAskPaint==='function') log.querySelectorAll('[data-tlinline]').forEach(slot=>{ const t=cmdTask(slot.dataset.tlinline); if(t) try{ tlAskPaint(t); }catch(e){ console.warn('comando ask', e); } });
 }
 function cmdOpen(){ cmdMount(); CMD.unread=0; cmdBadge(); CMD.logHtml=''; CMD.sideHtml=''; cmdPaint(true); if(typeof ovShow==='function') ovShow('comandoOverlay'); if(CMD.sel) cmdHistLoad(CMD.sel); setTimeout(()=>{ const q=$id('cmdQ'); if(q) q.focus(); }, 60); }
-function cmdAtiva(){ const t=(typeof tabById==='function')?tabById(activeTab):null; return !!(t && t.kind==='comando'); }
+function cmdAtiva(){ const t=(typeof tabById==='function')?tabById(activeTab):null; return !!(t && (t.kind==='comando' || (t.kind==='flow' && typeof cmdcOn==='function' && cmdcOn()))); } // 11/12: a Central na conversa É o Comando à vista (voz, avisos, repintura)
 
 // ---------- registro: aba, lateral, atalho ⌘J, repintura a cada refresh ----------
 if(typeof VIEW_META!=='undefined'){ VIEW_META.comando={ title:'Comando', icon:(typeof SEM_IC!=='undefined'&&SEM_IC.spark)||'' }; VIEW_OVERLAY.comando='comandoOverlay'; }
