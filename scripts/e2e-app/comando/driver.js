@@ -477,6 +477,9 @@ try{
     document.getElementById('cmdPainelBtn').click(); await sleep(300); const recolhido=document.getElementById('cmdSide').hidden && document.querySelector('.cmdpg').classList.contains('solo') && /Mostrar tarefas e pendências/.test(document.getElementById('cmdPainelBtn').textContent);
     document.getElementById('cmdPainelBtn').click(); await sleep(300);
     await ok('pendências: o botão recolhe o painel (a conversa ocupa a tela) e traz de volta', recolhido && !!document.querySelector('#cmdSide .pdpn'));
+    /* arquivos do computador (11/12): o agente lista a pasta pessoal e é barrado em pasta oculta */
+    { const l1=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'pasta_do_computador', alvo:'~' } }), l2=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'pasta_do_computador', alvo:'~/.ssh' } }), l3=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'arquivo_do_computador', alvo:'Downloads/nao-existe-mesmo.xls' } });
+      await ok('arquivos do computador: lista a pasta pessoal, recusa pasta oculta e diz quando o arquivo não existe', /^(Em “~”|Nada em “~”)/.test(l1) && /Não consegui listar: .*ocult/.test(l2) && /Não consegui trazer o arquivo: não achei/.test(l3), [l1,l2,l3].map(x=>String(x).slice(0,70)).join(' | ')); }
     /* lembrete com material colado (09/12, uso real): a pendência fica curta, o material vai inteiro e dá pra ler depois */
     const sqlD='CREATE TABLE logs.app_log ( id bigint, created_at timestamptz ) PARTITION BY RANGE (created_at);';
     const rd1=await cmdAgFerramenta({ tool:'agir', args:{ acao:'anotar_pendencia', texto:'Criar o schema de auditoria', detalhe:'alinhado com o Rafael: '+sqlD } });
