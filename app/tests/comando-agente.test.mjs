@@ -81,3 +81,20 @@ test('apelido natural de ação vira o nome do catálogo', () => {
   assert.equal(A.cmdAgentePasso({ acao: 'Pausar' }).acao, 'parar');
   assert.equal(A.cmdAgentePasso({ acao: 'abrir_pr' }).acao, 'abrir_pr');
 });
+
+// revisão da interface (11/12): "ele fecha se eu demoro pra responder" — o cartão de confirmação não se recusa mais sozinho
+test('cartão de confirmação: quem demora não perde o pedido — o cartão continua valendo e a pessoa é avisada', async () => {
+  const { readFileSync } = await import('node:fs');
+  const ag = readFileSync(new URL('../src/js/89-comando-agente.js', import.meta.url), 'utf8'), cm = readFileSync(new URL('../src/js/89-comando.js', import.meta.url), 'utf8');
+  assert.ok(!/não confirmou a tempo/.test(ag), 'a recusa automática por tempo saiu');
+  assert.match(ag, /if\(CMDAG\.on && !m\.done\)\{ m\.tarde=true;/, 'passou o prazo com o agente vivo: marca "tarde", não "não"');
+  assert.match(ag, /AINDA NÃO respondeu ao cartão[^']*NÃO peça a mesma ação de novo/, 'a IA sabe que nada foi feito e que não deve repetir o pedido');
+  assert.match(ag, /pushNotif\('O Comando espera a sua confirmação', cmdAgCartaoTx\(p\), null\)/);
+  assert.match(cm, /m\.tarde&&!m\.done\?'<p class="cmdhint cmdplan-tarde">/, 'o cartão diz que continua valendo');
+  // o botão "Sim, fazer" de um cartão sem decisão executa pelo caminho das telas (não depende do agente estar esperando)
+  assert.match(cm, /if\(!m\|\|m\.done\) return;[^\n]*m\.done='run'; cmdPaint\(true\); return cmdRunPlan\(m\.plan\)/);
+  const tx = new Function('CMD_ACAO_TX', ag.slice(ag.indexOf('function cmdAgCartaoTx'), ag.indexOf('function cmdAgLaco')) + '\nreturn cmdAgCartaoTx;')({ aprovar: 'Aprovar e integrar' });
+  assert.equal(tx({ acao: 'aprovar', tarefas: ['LW-212', 'LW-215'] }), 'Aprovar e integrar LW-212, LW-215');
+  assert.equal(tx({ acao: 'criar_issue', titulo: 'Frete por CEP' }), 'criar_issue Frete por CEP');
+  assert.equal(tx(null), 'ação');
+});

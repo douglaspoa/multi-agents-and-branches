@@ -401,3 +401,6 @@ button.cmdrad-r:hover{background:var(--surface-2)}
 /* pendência com detalhes guardados (o material que veio junto: conversa colada, SQL, código) */
 .pddet summary{cursor:pointer;color:var(--muted);font-size:var(--fs-xs);width:fit-content}
 .pddet-t{margin-top:6px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--bg);font-size:var(--fs-xs);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow-y:auto}
+
+/* cartão que ficou esperando a pessoa: continua valendo (revisão da interface, 11/12) */
+.cmdplan-tarde{margin:6px 0 0;color:var(--warn)}

@@ -247,6 +247,21 @@ function railNavIdx(i, n, key){
   if(key==='End') return n-1;
   return -1;
 }
+// REVISÃO DA INTERFACE (11/12): a lista era uma tira só e as concluídas sumiam dela. Agora a MESMA ordem (RAIL_RANK) ganha
+// um rótulo por grupo — dá pra ver de relance o que está rodando — e as últimas concluídas ficam logo abaixo.
+const RAIL_GRUPOS=[['voce','Precisa de você'],['revisar','Pronta pra revisar'],['rodando','Rodando agora'],['fila','Na fila']];
+function railGrupo(st){ const r=railRank(st); return r<=2?'voce':r<=4?'revisar':r===5?'rodando':'fila'; }
+function railGrupoN(sts){ const c={ voce:0, revisar:0, rodando:0, fila:0 }; for(const st of (sts||[])) c[railGrupo(st)]++; return c; }
+function railGrupoHtml(g, n){ const l=(RAIL_GRUPOS.find(x=>x[0]===g)||[])[1]||g; return `<div class="rgrp" data-g="${g}"><span>${l}</span><span class="n">${n}</span></div>`; }
+// concluídas = integrada ou concluída (cancelada não é entrega), a mais recente primeiro
+function railFeitas(tasks, doneTs){ return (tasks||[]).filter(t=>t && t.flag!=='blocked' && (t.status==='merged'||t.status==='done')).map(t=>({ t, ts:+doneTs(t)||0 })).sort((a,b)=>b.ts-a.ts); }
+// quando terminou, em uma palavra que só muda uma vez por dia (a lista não repinta a cada minuto)
+function railQuando(ts, now){
+  if(!(ts>0)) return ''; if(now==null) now=Date.now();
+  const dia=v=>{ const d=new Date(v); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const n=Math.round((dia(now)-dia(ts))/86400000);
+  return n<=0?'hoje':n===1?'ontem':n<7?'há '+n+' dias':n<14?'semana passada':'há '+Math.floor(n/7)+' sem';
+}
 // @rail-mesa-fim
 const RAIL_NAV_SEL='.prow2[tabindex],.prow2.orqrow,.rpscope';
 function renderRail(){
@@ -277,11 +292,24 @@ function renderRail(){
   { const pr=(typeof pilotoSideRow==='function')?pilotoSideRow():null;
     if(pr) html+=`<div class="prow2 pilrow" data-pilrow="1" role="button" tabindex="0" title="${escA(pr.label+' · '+(pr.alive?'construindo sozinho':'parado')+' · abrir o progresso')}"><span class="d${pr.alive?' run':''}" style="background:${stColor(pr.alive?'running':'paused')}"></span><span class="tt">${esc(pr.label)}${pr.alive?' · construindo sozinho':''}</span><span class="tg">${esc(pr.count)}</span></div>`; }
   if(rows.length){
-    html+=rows.map(r=>rowHtml(r.t, r.st, curName, '')).join('');
+    // um rótulo por grupo, com a contagem de TODAS as demandas do grupo (não só das 12 linhas mostradas)
+    const gN=railGrupoN(mine.map(t=>taskSt(t))); let gAnt='';
+    html+=rows.map(r=>{ const g=railGrupo(r.st), cab=g!==gAnt?railGrupoHtml(g, gN[g]):''; gAnt=g; return cab+rowHtml(r.t, r.st, curName, ''); }).join('');
     if(mine.length>rows.length) html+=`<div class="prow2 more" data-more="1" role="button" tabindex="0" title="ver todas as demandas deste projeto na Central"><span class="tt dim">+${mine.length-rows.length} na Central</span></div>`;
   } else if(!(window.orqRailRows&&window.orqRailRows())){
     html+=`<div class="prow2 emptyrow"><span class="tt dim">${repoHasGit()?'sem demanda ativa':'pasta sem git — crie o repositório'}</span></div>`;
   }
+
+  // ---- CONCLUÍDAS deste projeto: as últimas, pra não precisar ir à Central achar o que terminou ----
+  { const feitas=railFeitas(state.tasks, taskDoneTs), aberto=lsGet('railFeitas')!=='0';
+    if(feitas.length){
+      html+=`<div class="rgrp rgrpbtn" data-railfeitas="1" role="button" tabindex="0" aria-expanded="${aberto}" title="${aberto?'Recolher as concluídas':'Mostrar as últimas concluídas'}"><span>Concluídas</span><span class="n">${feitas.length}</span><span class="rgchev" aria-hidden="true">${aberto?'▾':'▸'}</span></div>`;
+      if(aberto){
+        html+=feitas.slice(0,4).map(({t, ts})=>{ const q=railQuando(ts);
+          return `<div class="prow2 feita${hi.ids.includes(t.id)?' sel':''}" data-id="${t.id}" role="button" tabindex="0"${hi.cur===t.id?' aria-current="page"':''} title="${escA(railRowTip(t, stLabel(t.status)+(q?' '+q:''), curName))}"><span class="d ok" aria-hidden="true"></span><span class="tt">${esc(mdTitle(t.title||''))}</span><span class="tg">${esc(q)}</span></div>`; }).join('');
+        if(feitas.length>4) html+=`<div class="prow2 more" data-feitas="1" role="button" tabindex="0" title="ver todas as concluídas deste projeto na Central"><span class="tt dim">ver todas as ${feitas.length}</span></div>`;
+      }
+    } }
 
   // ---- OUTROS projetos: só os com demanda viva (esperando você em cima); os vazios viram uma linha ----
   // L11: as tarefas dos outros projetos vêm da MESMA lista da Central (list_all_tasks), com a mesma régua de "viva"
@@ -315,6 +343,7 @@ function renderRail(){
   if(window.orqWireOpeners) window.orqWireOpeners(el);
   el.querySelectorAll('.prow2:not(.orqrow)').forEach(r=>r.onclick=()=>{
     if(r.dataset.more && !r.dataset.proj){ flowJump({ status:'all', proj:state.repo }); return; }
+    if(r.dataset.feitas){ flowJump({ status:'all', proj:state.repo }); flowScope='done'; lsSet('flowScope','done'); lastSig=''; if(typeof renderFlow==='function') renderFlow(); return; }
     if(r.dataset.allproj){ if(window.openTab) window.openTab('projetos'); return; }
     if(r.dataset.pilrow){ if(window.openTab) window.openTab('pilotorun'); return; }
     if(r.classList.contains('other')){ // demanda de outro projeto: ABRE a tarefa (não é "selecionar projeto")
@@ -324,6 +353,9 @@ function renderRail(){
     }
     if(r.dataset.id){ const go=()=>openTaskById(r.dataset.id); if(typeof mvOpen==='function') mvOpen(r.querySelector('.tt'), go); else go(); } // abre a tarefa (ou o rascunho, via openOrEdit) numa aba; F3: o título voa até a aba
   });
+  // "Concluídas" abre/recolhe (fica lembrado); Enter/Espaço também
+  el.querySelectorAll('[data-railfeitas]').forEach(h=>{ const vira=()=>{ lsSet('railFeitas', lsGet('railFeitas')==='0'?'1':'0'); el.__html=''; renderRail(); const n=el.querySelector('[data-railfeitas]'); if(n) n.focus(); };
+    h.onclick=vira; h.onkeydown=(e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); vira(); } }; });
   // linhas pelo teclado: Tab chega, Enter/Espaço abre, ↑/↓/Home/End andam (vale pras linhas de plano também)
   el.querySelectorAll('.prow2[tabindex],.prow2.orqrow').forEach(r=>{ if(!r.hasAttribute('tabindex')) r.tabIndex=0;
     r.onkeydown=(e)=>{ if(e.target===r && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); r.click(); } }; });
