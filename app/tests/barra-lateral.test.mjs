@@ -190,3 +190,19 @@ test('quando terminou: uma palavra que só muda de um dia pro outro', () => {
   assert.equal(L.railQuando(agora - 30 * d, agora), 'há 4 sem');
   assert.equal(L.railQuando(0, agora), '');
 });
+
+test('a lateral tem uma rolagem só: a lista de demandas não prende a roda do mouse', () => {
+  const sc = read('../src/css/99-casca-semana.css');
+  const regras = [...sc.matchAll(/#sidebar #rail\{([^}]*)\}/g)].map(m => m[1]);
+  assert.ok(regras.length >= 1, 'a regra da lista existe');
+  for (const r of regras) {
+    assert.doesNotMatch(r, /overflow(-y)?:(auto|scroll)/, 'a lista não é uma área de rolagem própria');
+    assert.doesNotMatch(r, /overscroll-behavior/, 'nada de prender a rolagem dentro da lista');
+    assert.doesNotMatch(r, /max-height:(?!none)/, 'sem teto de altura: quem rola é o miolo');
+  }
+  // quem rola é o miolo inteiro, e a lista está dentro dele
+  assert.match(sc, /#sidebar \.sbscroll\{flex:1 1 auto;min-height:0;overflow:auto/);
+  const html = read('../src/index.html');
+  const mid = html.slice(html.indexOf('<div class="sbscroll" id="sbMid">'), html.indexOf('<div class="sbfoot">'));
+  assert.match(mid, /<div id="rail"/);
+});
