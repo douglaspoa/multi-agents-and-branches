@@ -109,7 +109,14 @@ test('L6: erro do medidor em duas linhas que quebram — "tentar de novo" sempre
 test('Semana (14/10): lateral em 3 grupos — Trabalho (+ Abertas) e Padrões do time no miolo que rola; Conta fixa embaixo; Fábrica e Time saíram', () => {
   const mid = cut(html, '<div class="sbscroll" id="sbMid">', '<div class="sbfoot">');
   const ids = (h) => [...h.matchAll(/<button class="btn sbitem[^"]*" id="(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids(cut(mid, 'id="sbGrpTrab"', 'id="sbAbertasH"')), ['comandoBtn', 'meuBtn', 'aprovarBtn', 'semanaBtn', 'entregasBtn', 'issuesBtn', 'protoBtn', 'vigiaBtn']); // + Comando (11/11) e Vigia de PRs (09/12)
+  // Redesenho Leve (11/12): à vista fica só o essencial; o resto do time mora num grupo recolhível, depois das Abertas
+  assert.deepEqual(ids(cut(mid, 'id="sbGrpTrab"', 'id="sbAbertasH"')), ['comandoBtn', 'meuBtn', 'aprovarBtn']);
+  assert.deepEqual(ids(cut(mid, 'id="sbTimeTgl"', '</nav>')), ['semanaBtn', 'entregasBtn', 'issuesBtn', 'protoBtn', 'vigiaBtn']);
+  assert.match(mid, /<button class="sbgrp sbgrpbtn" id="sbTimeTgl" aria-expanded="false" aria-controls="sbTime">Time[\s\S]*?<nav class="sbnav2" id="sbTime" aria-label="Time" hidden>/, 'Time recolhível, fechado de início');
+  assert.ok(mid.indexOf('id="rail"') < mid.indexOf('id="sbTimeTgl"') && mid.indexOf('id="sbTimeTgl"') < mid.indexOf('id="sbPadTgl"'), 'ordem: Abertas, Time, Padrões');
+  const casca = read('js/76-casca-semana.js');
+  assert.match(casca, /sbGrupo\('sbTimeTgl','sbTime','sb:time'\); sbGrupo\('sbPadTgl','sbPad','sb:padroes'\);/);
+  assert.match(casca, /if\(nav\.hidden && nav\.querySelector\('\.sbitem\.on'\)\) set\(true\)/, 'a tela aberta de um grupo fechado abre o grupo');
   assert.match(mid, /<div class="sbsubgrp" id="sbAbertasH">Abertas<\/div>\s*<div id="rail"/, 'Abertas = a lista de demandas, entre os grupos');
   assert.deepEqual(ids(cut(mid, 'id="sbPadTgl"', '</nav>')), ['projetosBtn', 'agentesBtn', 'skillsNavBtn', 'memoriaBtn']);
   assert.match(mid, /<button class="sbgrp sbgrpbtn" id="sbPadTgl" aria-expanded="true" aria-controls="sbPad">Padrões do time/, 'Padrões do time recolhível');

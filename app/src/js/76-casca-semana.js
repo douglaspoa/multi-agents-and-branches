@@ -535,12 +535,15 @@ function meuLinhaHtml(r){
   const q=g&&g.rows[0]&&typeof tlAskSplit==='function'?tlAskSplit(g.rows[0].prompt, g.rows[0].header, g.rows[0].q).title:'';
   const prev=q?(g.rows.length>1?g.rows.length+' perguntas · ':'')+q:c?meuPrevia(l.s):(x.trav||x.esp)&&x.motivo?x.motivo:'';
   const av=c?(l.av==='ia'?`<span class="tsav semia${tp?' mt-'+tp:''}" aria-hidden="true">${semIc(tp==='ask'?'ask':tp==='err'?'alert':tp==='ok'?'check':'spark')}</span>`:personAv(l.av,{ decor:true })):(x.card&&x.who?personAv(x.who,{ decor:true }):`<span class="tsav semia" aria-hidden="true">${semIc('spark')}</span>`);
-  return `<div class="mcv${on?' sel':''}${c?' unread':''}${c&&l.blk?' blk':''}${tp?' mt-'+tp:''}" role="option" aria-selected="${on}" tabindex="${on?0:-1}" data-meusel="${escA(r.k)}"${c&&c.tid?` data-aptid="${escA(c.tid)}"`:''}>
+  return `<div class="mcv ab-${r.aba||''}${on?' sel':''}${c?' unread':''}${c&&l.blk?' blk':''}${tp?' mt-'+tp:''}" role="option" aria-selected="${on}" tabindex="${on?0:-1}" data-meusel="${escA(r.k)}"${c&&c.tid?` data-aptid="${escA(c.tid)}"`:''}>
     <span class="mcv-av">${av}</span>
     <div class="mcv-tx"><div class="mcv-l1">${x.code?`<span class="mcv-code">${esc(x.code)}</span>`:''}<span class="mcv-t">${esc(mdTitle(x.titulo||''))}</span><span class="mcv-h">${esc(meuQuando(r.ms))}</span></div>
-    <div class="mcv-l2"><span class="mcv-p">${esc(prev)}</span>${c?`<span class="mcv-n" aria-label="${c.n} ${c.n===1?'novidade':'novidades'}">${c.n}</span>`:semChip(x)}</div></div>
+    <div class="mcv-l2"><span class="mcv-p">${esc(prev||meuAoVivo(r))}</span>${c?`<span class="mcv-n" aria-label="${c.n} ${c.n===1?'novidade':'novidades'}">${c.n}</span>`:semChip(x)}</div></div>
     <button type="button" class="mcv-more" data-meumais="${escA(r.k)}" aria-label="mais ações de ${escA(x.code||mdTitle(x.titulo||''))}" aria-haspopup="menu">${IC.more||'⋯'}</button></div>`;
 }
+// Redesenho Leve: tarefa rodando sem novidade pra pessoa mostra a última coisa que o agente fez (linha de terminal)
+function meuAoVivo(r){ if(!r || r.aba!=='rodando') return ''; const tid=r.x&&r.x.local&&r.x.local.id; if(!tid) return 'trabalhando…'; let ev=null; try{ ev=typeof lastEventOf==='function'?lastEventOf(tid):null; }catch(_){ }
+  return String((ev&&ev.text)||'trabalhando…').replace(/\s+/g,' ').trim().slice(0,140); }
 function meuTid(r){ return (r&&r.cv&&r.cv.tid)||(r&&r.x&&r.x.local&&r.x.local.id)||''; }
 // a pergunta aberta da tarefa (o mesmo grupo da folha do terminal) — o Meu trabalho responde ali mesmo
 function meuAsk(r){ const tid=meuTid(r); if(!tid || typeof tlAskGroup!=='function' || typeof pendingOf!=='function') return null; try{ return tlAskGroup(pendingOf(tid)); }catch(_){ return null; } }
@@ -576,11 +579,19 @@ function meuHtml(){
   const sel=list.find(r=>r.k===meuSel)||null;
   const proj=(typeof state!=='undefined'&&state.repo)?pathBase(state.repo):'';
   const vazio={ voce:'Nada esperando por você agora.', rodando:'Nenhuma tarefa sua rodando.', fila:'Nada na fila.', feita:'Nada entregue nos últimos 7 dias.', time:'Nada que você mandou está aberto.' };
-  return `<div class="sempg meupg">${semHead('Meu trabalho', semHojeTx()+(proj?' · '+proj:''),
-      `<label class="meuq">${semIc('search')}<input id="meuQ" type="search" placeholder="Buscar tarefa, código ou issue" value="${escA(meuQ)}" aria-label="buscar nas minhas tarefas" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label><button type="button" class="btn primary" data-meunova="1">${semIc('plus')}Nova demanda</button>`)}
+  // Redesenho Leve: a casa abre com uma saudação e o resumo do que os agentes estão fazendo AGORA (contas da lista
+  // inteira, não da busca); o pedido novo é um campo de conversa; as etapas são pílulas de estado, não abas
+  const nAba=k=>M.all.filter(r=>r.aba===k).length, nRod=nAba('rodando'), nVoce=nAba('voce');
+  const hr=new Date().getHours(), oi=hr<12?'Bom dia':hr<18?'Boa tarde':'Boa noite';
+  const resumo=(nRod?`<span class="meulive" aria-hidden="true"></span><b>${nRod} ${nRod===1?'agente trabalhando':'agentes trabalhando'}</b> agora. `:'Nenhum agente trabalhando agora. ')
+    +(nVoce?`<b>${nVoce} ${nVoce===1?'tarefa espera':'tarefas esperam'}</b> por você.`:'Nada esperando por você.');
+  return `<div class="sempg meupg"><header class="meuhero"><span class="meuhero-glow" aria-hidden="true"></span>
+      <div class="meuhero-t"><p class="meuhero-e">Meu trabalho · ${esc(semHojeTx()+(proj?' · '+proj:''))}</p><h1>${oi}.</h1><p class="meuhero-s">${resumo}</p></div>
+      <button type="button" class="meuask" data-meunova="1" aria-label="Nova demanda — diga o que precisa ser feito">${semIc('spark')}<span>O que vamos construir agora?</span><kbd>⌘N</kbd></button></header>
     <div class="meugrid">
       <section class="meulist" aria-label="minhas tarefas">
-        <div class="meutabs" role="tablist" aria-label="etapas">${M.abas.map(a=>`<button type="button" role="tab" data-meutab="${a.k}" aria-selected="${a.k===meuTab}">${esc(a.l)}<span class="c">${a.n}</span></button>`).join('')}</div>
+        <div class="meubar"><div class="meutabs" role="tablist" aria-label="etapas">${M.abas.map(a=>`<button type="button" role="tab" data-meutab="${a.k}" aria-selected="${a.k===meuTab}"><i class="d d-${a.k}" aria-hidden="true"></i>${esc(a.l)}<span class="c">${a.n}</span></button>`).join('')}</div>
+          <label class="meuq">${semIc('search')}<input id="meuQ" type="search" placeholder="Buscar tarefa, código ou issue" value="${escA(meuQ)}" aria-label="buscar nas minhas tarefas" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label></div>
         <div class="mcvs" role="listbox" aria-label="${escA((M.abas.find(a=>a.k===meuTab)||{}).l||'')}">${list.length?list.map(meuLinhaHtml).join(''):`<div class="mev-vazio">${semIc('check')} ${esc(meuQ?'Nada com “'+meuQ+'”.':vazio[meuTab]||'Nada aqui.')}</div>`}</div>
       </section>
       ${meuDetHtml(sel)}
@@ -859,10 +870,14 @@ window.semIr=semIr;
 // "?" abre o mapa (antes: a aba Atalhos — que continua no mapa e no menu do avatar)
 if(typeof openShortcuts==='function' && !openShortcuts.__sem){ openShortcuts=function(){ openTab('mapa'); }; openShortcuts.__sem=true; window.openShortcuts=openShortcuts; }
 // PADRÕES DO TIME recolhível (lembrado por pessoa neste computador)
-{ const tg=$id('sbPadTgl'), nav=$id('sbPad');
-  const set=(on)=>{ if(!tg||!nav) return; tg.setAttribute('aria-expanded', String(on)); nav.hidden=!on; };
-  set(lsGet('sb:padroes')!=='0');
-  if(tg) tg.onclick=()=>{ const on=tg.getAttribute('aria-expanded')!=='true'; set(on); lsSet('sb:padroes', on?'1':'0'); }; }
+// Redesenho Leve: a lateral abre só com o essencial (Comando, Meu trabalho, Para aprovar e as Abertas); TIME e PADRÕES
+// DO TIME são grupos recolhíveis, fechados até a pessoa abrir. Quem está numa tela de um grupo fechado vê o grupo abrir.
+function sbGrupo(tgId, navId, chave){ const tg=$id(tgId), nav=$id(navId); if(!tg||!nav) return;
+  const set=(on)=>{ tg.setAttribute('aria-expanded', String(on)); nav.hidden=!on; };
+  set(lsGet(chave)==='1');
+  tg.onclick=()=>{ const on=tg.getAttribute('aria-expanded')!=='true'; set(on); lsSet(chave, on?'1':'0'); };
+  new MutationObserver(()=>{ if(nav.hidden && nav.querySelector('.sbitem.on')) set(true); }).observe(nav, { subtree:true, attributes:true, attributeFilter:['class'] }); }
+sbGrupo('sbTimeTgl','sbTime','sb:time'); sbGrupo('sbPadTgl','sbPad','sb:padroes');
 // seletor do projeto atual (topo da lateral): trocar · todos os projetos · adicionar repo
 function semProjMenu(){
   const b=$id('sbProjSw'); if(!b) return;

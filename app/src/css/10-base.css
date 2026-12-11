@@ -11,57 +11,57 @@
    CLARO = Cartório (papel verde-acinzentado, tinta azul, carimbo roxo como ÚNICO acento de estado vivo).
    ESCURO = chão verde-escuro tingido + o verde do logo (#3FD68A) como único acento.
    Fora destes blocos, NENHUM arquivo de css/ tem cor literal (teste: app/tests/tema-movimento.test.mjs). */
-:root{ /* tema: claro (Cartório) */
+:root{ /* tema: claro (Leve: papel neutro, tinta grafite, verde do logo como ÚNICO acento) */
   color-scheme:light;
-  --ground:#E8EFEA; --surf-1:#F4F8F5; --surf-2:#DCE6DF; --surf-3:#FFFFFF; --card:#FFFFFF;
-  --ink-1:#0E1A2E; --ink-2:#38465A; --ink-3:#55647A;
-  --line:#C8D4CB; --line-2:#A9BAAE;
-  --live:#5A3AA5; --live-2:#4A2E8C; --on-live:#FFFFFF; --live-ink:#3E2580;
-  --stamp:#5A3AA5; --slate:#4B566A;
+  --ground:#FCFCFA; --surf-1:#F6F6F3; --surf-2:#EBEBE7; --surf-3:#FFFFFF; --card:#FFFFFF;
+  --ink-1:#16181B; --ink-2:#3C4046; --ink-3:#5C6169;
+  --line:#E3E3DE; --line-2:#C8C8C1;
+  --live:#0A7146; --live-2:#085C39; --on-live:#FFFFFF; --live-ink:#075232;
+  --stamp:#0A7146; --slate:#555B64;
   --tone-ok:#2A7049; --tone-warn:#8A5A0A; --tone-crit:#A63F2A; --tone-info:#286683; --cyan:#1F6F74; --purple:#6B4BB5; --tone-ask:#9A3E8C;
   --warn-bg:#FFF3D6; --warn-line:#E7C77E; --crit-soft:#F5E3DC;
-  --tone-primary:#13254A; --tone-on-primary:#FFFFFF; --on-tone:#FFFFFF;
+  --tone-primary:#0A7146; --tone-on-primary:#FFFFFF; --on-tone:#FFFFFF;
   --tone-focus:var(--live);
   /* lateral: azul-marinho no claro */
-  --side:#13254A; --side-2:#1C3363; --side-3:#0C1A37; --on-side:#D6DEEF; --on-side-2:#9AABCB; --live-side:#BBA8FF;
-  --side-cta:#E8EFEA; --on-side-cta:#13254A;
-  --side-ok:#93E2B4; --side-warn:#E6BE74; --side-crit:#F2A592; --side-info:#8CC7E6; --side-ask:#D3C6FF;
+  --side:#ECECE7; --side-2:#E2E2DD; --side-3:#F8F8F5; --on-side:#1B1D20; --on-side-2:#5A5F67; --live-side:#086B41;
+  --side-cta:#0A7146; --on-side-cta:#FFFFFF;
+  --side-ok:#236B43; --side-warn:#7A4F06; --side-crit:#9C3A26; --side-info:#225D78; --side-ask:#8A3580;
   /* terminal: sempre escuro (marinho no claro) */
-  --term-bg:#0F1E3D; --term-bg-2:#142750; --term-line:#21386A; --term-fg:#DCE3F2; --term-dim:#A3B2D1; --term-faint:#7F92BA; --term-live:#BBA8FF; --term-sel:rgba(187,168,255,.30); --term-ask:#F0A6D8;
-  --chip-bg:#231F55; --chip-line:#5C4C9C; --chip-ink:#EEE9FF; --chip1-bg:#3B2D86; --chip1-line:#8B75E0;
-  --ansi-black:#1C2C4F; --ansi-red:#F2A592; --ansi-green:#93E2B4; --ansi-yellow:#E6BE74; --ansi-blue:#A8D6FF; --ansi-magenta:#BBA8FF; --ansi-cyan:#8CC7E6; --ansi-white:#DCE3F2;
-  --ansi-bblack:#7F92BA; --ansi-bred:#FFB8A8; --ansi-bgreen:#B0EEC9; --ansi-byellow:#F2D398; --ansi-bblue:#C4E3FF; --ansi-bmagenta:#D3C6FF; --ansi-bcyan:#B0DCF0; --ansi-bwhite:#FFFFFF;
+  --term-bg:#15171A; --term-bg-2:#1C1F23; --term-line:#2B2F35; --term-fg:#E6E8EA; --term-dim:#A9AFB7; --term-faint:#868D96; --term-live:#3FD68A; --term-sel:rgba(63,214,138,.28); --term-ask:#F0A6D8;
+  --chip-bg:#14261D; --chip-line:#2C6B4C; --chip-ink:#D6F7E5; --chip1-bg:#1A4632; --chip1-line:#3FD68A;
+  --ansi-black:#2B2F35; --ansi-red:#F0A48F; --ansi-green:#7FDCA7; --ansi-yellow:#E0B868; --ansi-blue:#9CD3F5; --ansi-magenta:#C9A7F0; --ansi-cyan:#6CCFD3; --ansi-white:#E6E8EA;
+  --ansi-bblack:#868D96; --ansi-bred:#F7BBA9; --ansi-bgreen:#3FD68A; --ansi-byellow:#F0D58C; --ansi-bblue:#BCE2FA; --ansi-bmagenta:#DCC4F7; --ansi-bcyan:#9BE3E6; --ansi-bwhite:#FFFFFF;
   /* séries de gráfico (ordem fixa; nunca dois verdes) */
-  --chart-1:#5A3AA5; --chart-2:#286683; --chart-3:#9A6A1C; --chart-4:#2A7049; --chart-5:#A63F2A; --chart-6:#1F6F74; --chart-7:#9A3E8C; --chart-8:#4B566A;
+  --chart-1:#0A7146; --chart-2:#286683; --chart-3:#9A6A1C; --chart-4:#6B4BB5; --chart-5:#A63F2A; --chart-6:#1F6F74; --chart-7:#9A3E8C; --chart-8:#4B566A;
   /* sombra: a base já carrega a intensidade do tema (color-mix multiplica o alfa) */
-  --shade:rgba(14,26,46,.5);
+  --shade:rgba(22,24,27,.30);
   /* fixos dos dois temas: marca, mídia, página web, moldura de aparelho */
   --logo:#3FD68A; --on-color:#FFFFFF; --media-bg:#000000; --web-bg:#FFFFFF; --yt-red:#E11D1D;
   --on-color-dark:#0B0D0F; --device-1:#2B2D31; --device-2:#141518; --device-edge:#3A3C41; --device-ink:#BBBBBB;
   /* quadro ao vivo (87-quadro): papel, pontinhos, tintas por nome, marca-texto, caneta da pessoa, legenda */
-  --qd-paper:#FBFAF6; --qd-dot:#E2E0D6; --qd-ink:#1D2733; --qd-red:#C2412D; --qd-green:#1D7F45; --qd-blue:#2B5FAB; --qd-mute:#6B746F; --qd-mark:rgba(250,214,92,.55); --qd-pen:#7A3FC2; --qd-cap:rgba(20,33,61,.92); --qd-on-cap:#FFFFFF;
+  --qd-paper:#FBFAF6; --qd-dot:#E2E0D6; --qd-ink:#1D2733; --qd-red:#C2412D; --qd-green:#1D7F45; --qd-blue:#2B5FAB; --qd-mute:#6B746F; --qd-mark:rgba(250,214,92,.55); --qd-pen:#7A3FC2; --qd-cap:rgba(22,24,27,.92); --qd-on-cap:#FFFFFF;
 }
-:root[data-theme="dark"]{ /* tema: escuro (verde do logo) */
+:root[data-theme="dark"]{ /* tema: escuro (Leve: grafite neutro + verde do logo) */
   color-scheme:dark;
-  --ground:#0F1A17; --surf-1:#14221E; --surf-2:#1A2B26; --surf-3:#1D302A; --card:#12201C;
-  --ink-1:#E4EEE8; --ink-2:#B9C9C0; --ink-3:#8DA096;
-  --line:#263A33; --line-2:#365247;
+  --ground:#101113; --surf-1:#16171A; --surf-2:#1D1F23; --surf-3:#22252A; --card:#17191C;
+  --ink-1:#ECEDEF; --ink-2:#C3C6CB; --ink-3:#959BA4;
+  --line:#272A2F; --line-2:#3B3F46;
   --live:#3FD68A; --live-2:#34C07B; --on-live:#062818; --live-ink:#9BF0C4;
-  --stamp:#3FD68A; --slate:#9AA8A0;
+  --stamp:#3FD68A; --slate:#A0A5AD;
   --tone-ok:#7FDCA7; --tone-warn:#E0B054; --tone-crit:#E58C78; --tone-info:#7CC0E0; --cyan:#6CCFD3; --purple:#C9A7F0; --tone-ask:#C79BFF;
-  --warn-bg:#3A2F12; --warn-line:#7A6326; --crit-soft:#36201B;
-  --tone-primary:#DCE8E1; --tone-on-primary:#0F1A17; --on-tone:#0B1210;
+  --warn-bg:#33290F; --warn-line:#6E5922; --crit-soft:#33201C;
+  --tone-primary:#3FD68A; --tone-on-primary:#06140D; --on-tone:#0B0C0D;
   --tone-focus:color-mix(in srgb, var(--live) 55%, transparent);
-  --side:#0A1411; --side-2:#15241F; --side-3:#07100D; --on-side:#D3E2DA; --on-side-2:#8DA096; --live-side:#3FD68A;
-  --side-cta:#E8EFEA; --on-side-cta:#13254A;
+  --side:#0C0D0F; --side-2:#1A1C1F; --side-3:#08090A; --on-side:#DADCDF; --on-side-2:#9197A0; --live-side:#3FD68A;
+  --side-cta:#3FD68A; --on-side-cta:#06140D;
   --side-ok:#7FDCA7; --side-warn:#E0B054; --side-crit:#E58C78; --side-info:#7CC0E0; --side-ask:#C79BFF;
-  --term-bg:#0A1513; --term-bg-2:#10201C; --term-line:#1E332C; --term-fg:#DCE8E1; --term-dim:#9DB2A7; --term-faint:#6F857A; --term-live:#3FD68A; --term-sel:rgba(63,214,138,.28); --term-ask:#E39AC8;
-  --chip-bg:#11291F; --chip-line:#2C6B4C; --chip-ink:#D6F7E5; --chip1-bg:#1A4632; --chip1-line:#3FD68A;
-  --ansi-black:#1E332C; --ansi-red:#F0A48F; --ansi-green:#7FDCA7; --ansi-yellow:#E0B868; --ansi-blue:#9CD3F5; --ansi-magenta:#C9A7F0; --ansi-cyan:#6CCFD3; --ansi-white:#DCE8E1;
-  --ansi-bblack:#6F857A; --ansi-bred:#F7BBA9; --ansi-bgreen:#3FD68A; --ansi-byellow:#F0D58C; --ansi-bblue:#BCE2FA; --ansi-bmagenta:#DCC4F7; --ansi-bcyan:#9BE3E6; --ansi-bwhite:#F4FAF6;
-  --chart-1:#3FD68A; --chart-2:#7CC0E0; --chart-3:#E0B868; --chart-4:#C9A7F0; --chart-5:#E58C78; --chart-6:#6CCFD3; --chart-7:#E39AC8; --chart-8:#9AA8A0;
+  --term-bg:#0B0C0E; --term-bg-2:#131518; --term-line:#23262B; --term-fg:#E6E8EA; --term-dim:#A9AFB7; --term-faint:#868D96; --term-live:#3FD68A; --term-sel:rgba(63,214,138,.28); --term-ask:#E39AC8;
+  --chip-bg:#12251C; --chip-line:#2C6B4C; --chip-ink:#D6F7E5; --chip1-bg:#1A4632; --chip1-line:#3FD68A;
+  --ansi-black:#23262B; --ansi-red:#F0A48F; --ansi-green:#7FDCA7; --ansi-yellow:#E0B868; --ansi-blue:#9CD3F5; --ansi-magenta:#C9A7F0; --ansi-cyan:#6CCFD3; --ansi-white:#E6E8EA;
+  --ansi-bblack:#868D96; --ansi-bred:#F7BBA9; --ansi-bgreen:#3FD68A; --ansi-byellow:#F0D58C; --ansi-bblue:#BCE2FA; --ansi-bmagenta:#DCC4F7; --ansi-bcyan:#9BE3E6; --ansi-bwhite:#F5F6F7;
+  --chart-1:#3FD68A; --chart-2:#7CC0E0; --chart-3:#E0B868; --chart-4:#C9A7F0; --chart-5:#E58C78; --chart-6:#6CCFD3; --chart-7:#E39AC8; --chart-8:#A0A5AD;
   --shade:rgba(0,0,0,1);
-  --qd-paper:#16211E; --qd-dot:#25352F; --qd-ink:#E4EEE8; --qd-red:#F0907A; --qd-green:#7FDCA7; --qd-blue:#8CC2F0; --qd-mute:#9DB2A7; --qd-mark:rgba(224,184,104,.35); --qd-pen:#C9A7F0; --qd-cap:rgba(5,12,10,.92); --qd-on-cap:#E4EEE8;
+  --qd-paper:#17191C; --qd-dot:#2A2D32; --qd-ink:#ECEDEF; --qd-red:#F0907A; --qd-green:#7FDCA7; --qd-blue:#8CC2F0; --qd-mute:#A9AFB7; --qd-mark:rgba(224,184,104,.35); --qd-pen:#C9A7F0; --qd-cap:rgba(8,9,10,.92); --qd-on-cap:#ECEDEF;
 }
 /* nomes semânticos que o app inteiro usa (apontam pros tokens do tema; os blocos de escopo abaixo os redefinem).
    O seletor ".sidebar .moremenu" devolve o escopo da página a algo aberto DENTRO da lateral (menu "Mais"). */
@@ -106,7 +106,7 @@
   color:var(--text);
 }
 /* terminais (xterm da tarefa, terminais do orquestrador): sempre escuros, com a tinta do terminal */
-.fwtermslot,.tltermbar,.tireply,.orq-term,.orq-termbox,.orq-chat,.orq-branch,.vf-log{
+.fwchat.tl,.fwtermslot,.tltermbar,.tireply,.orq-term,.orq-termbox,.orq-chat,.orq-branch,.vf-log{
   --surface-2:var(--term-bg); --surface:var(--term-bg-2); --surface-3:var(--term-bg-2);
   --border:var(--term-line); --border-strong:color-mix(in srgb, var(--term-fg) 22%, transparent);
   --text:var(--term-fg); --text-2:var(--term-dim); --muted:var(--term-dim); --text-3:var(--term-faint);
