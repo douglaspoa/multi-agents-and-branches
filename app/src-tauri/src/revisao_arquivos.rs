@@ -19,6 +19,15 @@ pub(crate) fn task_wt_base(state: &State<AppState>, task_id: &str) -> Result<(Pa
     })
     .map_err(task_query_err)
 }
+/// A pasta da tarefa ainda é uma worktree DE VERDADE? Existir não basta (14/12, caso real): depois do merge o git
+/// tira a worktree, mas sobra a CASCA no disco (`.cardume/`, `.claude/`, um `.git/` só com `info/`). O git rodado ali
+/// sobe pro repo de cima (na base) e devolve diff VAZIO — "117 arquivos" na etapa e "Nenhum arquivo mudou ainda"
+/// na tela. Worktree viva tem `.git` ARQUIVO (worktree ligada) ou `.git/HEAD` (repo). Fonte única da pergunta.
+pub(crate) fn wt_viva(wt: &Path) -> bool {
+    if wt.as_os_str().is_empty() || !wt.is_dir() { return false; }
+    let g = wt.join(".git");
+    g.is_file() || g.join("HEAD").is_file()
+}
 /// Ponto de comparação REAL da tarefa: merge-base entre a base e o HEAD da
 /// worktree, preferindo origin/<base>. Sem isso, se o agente mergear
 /// origin/main na branch (ou a main local estiver defasada), o diff contra a
@@ -87,7 +96,7 @@ pub(crate) fn task_artifact_in_repo(state: &State<AppState>, task_id: &str, path
 pub(crate) fn task_file_diff_text(state: &State<AppState>, task_id: &str, path: &str) -> Result<String, String> {
     let (wt, base) = task_wt_base(state, task_id)?;
     let as_added = |content: String| -> String { content.lines().map(|l| format!("+{l}\n")).collect() };
-    if !wt.is_dir() {
+    if !wt_viva(&wt) {
         if let Some(p) = task_artifact_in_repo(state, task_id, path) {
             return Ok(std::fs::read_to_string(p).map(as_added).unwrap_or_default());
         }
@@ -170,7 +179,7 @@ pub(crate) fn task_files(state: State<AppState>, task_id: String) -> Result<Vec<
         Err(e) if e == TASK_GONE => return Ok(vec![]),
         Err(e) => return Err(e),
     };
-    if !wt.is_dir() { return Ok(task_files_integrated(&state, &task_id, &base)); }
+    if !wt_viva(&wt) { return Ok(task_files_integrated(&state, &task_id, &base)); }
     // diff da ÁRVORE DE TRABALHO vs base (inclui alterações NÃO-commitadas) —
     // assim os arquivos aparecem ao vivo enquanto o agente edita, antes do commit.
     let base = task_diff_base(&wt, &base);
@@ -238,7 +247,7 @@ pub(crate) struct FileContent {
 pub(crate) fn read_file(state: State<AppState>, task_id: String, path: String) -> Result<FileContent, String> {
     safe_rel(&path)?;
     let (wt, base) = task_wt_base(&state, &task_id)?;
-    if !wt.is_dir() {
+    if !wt_viva(&wt) {
         // worktree limpa (tarefa mergeada/encerrada): entregável copiado pro repo → versão integrada da tarefa
         // (cache/branch/merge commit, com as linhas adicionadas destacadas) → por fim branch/base no repo
         if let Some(p) = task_artifact_in_repo(&state, &task_id, &path) {
@@ -385,7 +394,7 @@ pub(crate) fn rename_branch(state: State<AppState>, task_id: String, name: Strin
 #[tauri::command(async)]
 pub(crate) fn guard_dismiss(state: State<AppState>, task_id: String, fingerprint: String, motivo: String, por: String, em: String) -> Result<(), String> {
     let (wt, _base) = task_wt_base(&state, &task_id)?;
-    if !wt.is_dir() {
+    if !wt_viva(&wt) {
         return Err("a worktree desta tarefa não existe mais".into());
     }
     let rel = guard_sign::dismiss(&wt, std::path::Path::new(&home_dir_s()), &fingerprint, &motivo, &por, &em)?;
@@ -454,5 +463,33 @@ pub(crate) fn read_ref(state: State<AppState>, task_id: String, name: String) ->
     } else {
         let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         Ok(ArtifactContent { kind: "doc".to_string(), text: Some(text), data_url: None })
+    }
+}
+
+#[cfg(test)]
+mod wt_viva_tests {
+    use super::*;
+    /// Caso real (14/12): tarefa mesclada, worktree tirada do git, casca no disco → a tela dizia "nenhum arquivo mudou".
+    #[test]
+    fn casca_de_worktree_nao_conta_como_viva() {
+        let d = std::env::temp_dir().join(format!("sf-wtviva-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let repo = d.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let g = |dir: &Path, a: &[&str]| assert!(Command::new("git").arg("-C").arg(dir).args(a).output().unwrap().status.success(), "git {a:?}");
+        g(&repo, &["init", "-q", "-b", "main"]);
+        g(&repo, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"]);
+        assert!(wt_viva(&repo), "repo comum é vivo");
+        let wt = repo.join(".cardume").join("worktrees").join("t1");
+        g(&repo, &["worktree", "add", "-q", "-b", "feat/t1", wt.to_str().unwrap()]);
+        assert!(wt_viva(&wt), "worktree ligada é viva");
+        g(&repo, &["worktree", "remove", "--force", wt.to_str().unwrap()]);
+        // a casca que sobra: pastas do app e um .git/ só com info/
+        std::fs::create_dir_all(wt.join(".git").join("info")).unwrap();
+        std::fs::create_dir_all(wt.join(".cardume").join("term")).unwrap();
+        std::fs::create_dir_all(wt.join(".claude")).unwrap();
+        assert!(wt.is_dir() && !wt_viva(&wt), "casca existe no disco mas não é worktree");
+        assert!(!wt_viva(Path::new("")) && !wt_viva(&d.join("nao-existe")));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

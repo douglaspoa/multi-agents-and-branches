@@ -54,7 +54,7 @@ pub(crate) fn comando_portavoz_inner(app: tauri::AppHandle, state: State<AppStat
         conn.query_row("SELECT worktree FROM task WHERE id=?1", params![task_id], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string())?.unwrap_or_default()
     };
     let wt = PathBuf::from(wt.trim());
-    if wt.as_os_str().is_empty() || !wt.is_dir() { return Err("a pasta desta tarefa não está mais nesta máquina".to_string()); }
+    if !wt_viva(&wt) { return Err("a pasta desta tarefa não está mais nesta máquina".to_string()); }
     // NUNCA grava sessão nem carrega os ajustes da pasta: os ganchos da worktree (.claude/settings.local.json) registram
     // a sessão de quem roda ali como a DA TAREFA — foi o que cegou o painel em 12/11. A memória do porta-voz vem no pedido.
     let _ = session_id;
@@ -468,7 +468,7 @@ pub(crate) fn comando_pagina_foto(state: State<AppState>, task_id: String, url: 
         conn.query_row("SELECT worktree FROM task WHERE id=?1", params![task_id], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string())?.unwrap_or_default()
     };
     let wt = PathBuf::from(wt.trim());
-    if wt.as_os_str().is_empty() || !wt.is_dir() { return Err("a pasta desta tarefa não está mais nesta máquina".to_string()); }
+    if !wt_viva(&wt) { return Err("a pasta desta tarefa não está mais nesta máquina".to_string()); }
     let (nome, bin) = navegador_sem_janela().ok_or("PAGINA_SEM_NAVEGADOR: não achei Chrome, Edge, Brave nem Chromium instalado pra abrir a página sem janela")?;
     let dir = wt.join(".cardume").join("olhar");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

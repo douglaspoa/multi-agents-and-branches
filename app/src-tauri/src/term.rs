@@ -8,7 +8,7 @@
 //! (`starfork ia <ia>`). `term_session.cli` diz qual IA está rodando ('' = shell no prompt): mensagem do app com IA
 //! rodando entra na fila de sempre; com o shell no prompt vira `starfork ia … --resume --msg-file …` digitado nele.
 use crate::pty::{self, PidRegistry, PtyManager, PtySink, SpawnSpec};
-use crate::{cli_path, node_cmd, repo_of, setting_get, web_log, AppState};
+use crate::{cli_path, node_cmd, repo_of, setting_get, web_log, wt_viva, AppState};
 use rusqlite::{params, Connection, OpenFlags};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -556,7 +556,7 @@ pub fn should_talk_in_terminal(state: &State<AppState>, task_id: &str) -> Result
 }
 /// Integrada sem pasta E sem caminho gravado: não há onde recriar — o caminho é uma tarefa nova de ajuste.
 pub const WT_GONE: &str = "a worktree desta tarefa foi apagada ao integrar — pra mexer de novo, abra uma tarefa nova de ajuste";
-fn worktree_gone_after_merge(status: &str, worktree: &str) -> bool { status == "merged" && (worktree.is_empty() || !Path::new(worktree).is_dir()) }
+fn worktree_gone_after_merge(status: &str, worktree: &str) -> bool { status == "merged" && !wt_viva(Path::new(worktree)) }
 
 #[derive(Serialize, Default, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -602,7 +602,7 @@ pub fn history_for(db: &Path, repo: &Path, cfg: Option<&Path>, task_id: &str, si
     // a regra ÚNICA (a mesma do ▶ e do compositor): tarefa do CLI sem termMode também "retoma no terminal"
     let chosen = setting_get("taskMode").as_deref() == Some("terminal");
     let is_term = spec_of(db, task_id).map(|s| starts_in_terminal(&s, default, chosen)).unwrap_or(false);
-    let mut h = HistInfo { worktree_exists: !t.worktree.is_empty() && Path::new(&t.worktree).is_dir(), merged: t.status == "merged", worktree: t.worktree.clone(), alive: live,
+    let mut h = HistInfo { worktree_exists: wt_viva(Path::new(&t.worktree)), merged: t.status == "merged", worktree: t.worktree.clone(), alive: live,
         resumes: talk_decision(&t, is_term, live, default) == Ok(true), ..Default::default() };
     // mesma precedência do term-prep (src/terminal.ts): a sessão da tarefa, depois a do terminal
     let sid = t.session_id.clone().filter(|s| !s.is_empty()).or(t.term_sid.clone().filter(|s| !s.is_empty()));

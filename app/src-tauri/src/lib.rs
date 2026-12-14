@@ -3018,7 +3018,7 @@ fn orch_sync_base(state: State<AppState>, task_id: String) -> Result<String, Str
     let (wt, base): (String, String) = conn
         .query_row("SELECT worktree, base FROM task WHERE id=?1", params![task_id], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(|e| e.to_string())?;
-    if wt.is_empty() || base.is_empty() || !PathBuf::from(&wt).is_dir() { return Ok("sem worktree".into()); }
+    if wt.is_empty() || base.is_empty() || !wt_viva(Path::new(&wt)) { return Ok("sem worktree".into()); }
     let ahead = Command::new("git").args(["-C", &wt, "rev-list", "--count", &format!("{base}..HEAD")]).output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<i64>().unwrap_or(1)).unwrap_or(1);
     if ahead > 0 { return Ok(format!("worktree já tem {ahead} commit(s) próprios — mantida")); }
