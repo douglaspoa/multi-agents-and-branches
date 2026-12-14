@@ -1133,6 +1133,7 @@ mod modo_padrao_tests {
         let _ = std::fs::remove_dir_all(&d);
         let (repo, cfg, wt) = (d.join("repo"), d.join("cfg"), d.join("repo").join("wt"));
         std::fs::create_dir_all(&wt).unwrap();
+        std::fs::write(wt.join(".git"), "gitdir: x\n").unwrap(); // worktree ligada tem .git ARQUIVO (wt_viva)
         let db = d.join("state.sqlite");
         let c = Connection::open(&db).unwrap();
         c.execute_batch("CREATE TABLE task (id TEXT, engine TEXT, status TEXT, worktree TEXT, busy_pid INTEGER, session_id TEXT, spec_json TEXT); CREATE TABLE term_session (task_id TEXT, session_id TEXT);").unwrap();
@@ -1173,7 +1174,12 @@ mod modo_padrao_tests {
         assert!(worktree_gone_after_merge("merged", "/nao/existe/mesmo"));
         assert!(worktree_gone_after_merge("merged", ""));
         assert!(!worktree_gone_after_merge("review", "/nao/existe/mesmo"), "não mergeada: o motor recria");
-        assert!(!worktree_gone_after_merge("merged", "/"));
+        let viva = std::env::temp_dir().join(format!("sf-wtgone-{}", std::process::id()));
+        std::fs::create_dir_all(&viva).unwrap();
+        assert!(worktree_gone_after_merge("merged", &viva.display().to_string()), "pasta sem .git é casca: conta como ida");
+        std::fs::write(viva.join(".git"), "gitdir: x\n").unwrap();
+        assert!(!worktree_gone_after_merge("merged", &viva.display().to_string()));
+        let _ = std::fs::remove_dir_all(&viva);
     }
     #[test]
     fn deepseek_no_terminal() {
