@@ -36,12 +36,13 @@ function mpFaltaTx(min){ return min==null?'':min<1?'falta menos de 1 min':'falta
 /** Progresso da tarefa. base 'previsao': há previsão salva DA TAREFA — minutos trabalhados contra ela, com porcentagem
  *  (nunca 100% sozinha). base 'historico': só há o costume do projeto (pelo menos 3 entregas) — vira FAIXA (de lo a hi
  *  minutos), sem porcentagem: medido em entregas reais, a mediana sozinha erra mais de 50% em metade dos casos e uma em
- *  cada cinco tarefas leva mais que o dobro. base '': não dá pra dizer. */
+ *  cada cinco tarefas leva mais que o dobro. Ainda assim a barra mostra um número (pedido do dono, 15/12): `aprox`,
+ *  o tempo gasto contra a mediana, sempre escrito com "~" e junto da faixa. base '': não dá pra dizer. */
 function mpProgresso(t){
   const feito=Math.max(0, Math.round(+t.mins||0));
   if(+t.estMin>0){ const esp=+t.estMin; return { base:'previsao', feito, esperado:Math.round(esp), pct:Math.min(.97, feito/esp), falta:Math.max(0, Math.round(esp-feito)), passou:feito>esp?Math.round(feito-esp):0, ate:Math.round(+t.estHi||0), n:0, lo:0, hi:0 }; }
   if(+t.projMed>0 && (+t.projN||0)>=3){ const med=Math.round(+t.projMed), lo=Math.round(+t.projLo||med), hi=Math.max(lo, Math.round(+t.projHi||med));
-    return { base:'historico', feito, esperado:med, pct:null, falta:null, passou:feito>hi?feito-hi:0, ate:0, n:+t.projN, lo, hi, pos:Math.min(1, feito/(hi*1.25)), pLo:lo/(hi*1.25), pHi:.8 }; }
+    return { base:'historico', feito, esperado:med, pct:null, aprox:Math.min(.95, feito/med), falta:null, passou:feito>hi?feito-hi:0, ate:0, n:+t.projN, lo, hi, pos:Math.min(1, feito/(hi*1.25)), pLo:lo/(hi*1.25), pHi:.8 }; }
   return { base:'', feito, esperado:0, pct:null, falta:null, passou:0, n:0, ate:0, lo:0, hi:0 };
 }
 function mpFaixaTx(p){ return p.lo===p.hi?'~'+mpMinTx(p.lo):p.hi<60?'de '+p.lo+' a '+p.hi+' min':'de '+mpMinTx(p.lo)+' a '+mpMinTx(p.hi); }
@@ -181,18 +182,19 @@ function mpRaceHtml(key, ags, ocupada, o){
     return `<li class="mplane ${a.est}${p==null?' semmed':''}"><span class="mplane-pos" aria-hidden="true">${a.est==='feito'?a.pos+'º':a.est==='rodando'?'<i class="mplive"></i>':'–'}</span>`+
       `<div class="mplane-tx"><b>${esc(a.desc||'agente sem descrição')}</b><small>${esc(meta)}${a.est==='rodando'?`${meta?' · ':''}<span data-mpel="${a.start}"></span>`:''}</small></div>`+
       `<div class="mplane-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"${p!=null?` aria-valuenow="${Math.round(p*100)}"`:''} aria-label="${escA((a.desc||'agente')+' — '+(a.est==='feito'?'terminou':a.est==='rodando'?'rodando':'sem sinal'))}"><i class="mplane-fill"${a.est==='rodando'&&l.med?` data-mpt0="${a.start}" data-mpmed="${Math.round(l.med)}"`:''} style="--p:${p==null?0:p.toFixed(3)}"></i><span class="mplane-flag">${mpIc('bandeira')}</span></div>`+
+      `<span class="mplane-pct"${a.est==='rodando'&&l.med?` data-mppct0="${a.start}" data-mpmed="${Math.round(l.med)}"`:''}>${a.est==='feito'?'100%':p!=null&&a.est==='rodando'?'~'+Math.round(p*100)+'%':''}</span>`+
       `<p class="mplane-do">${a.est==='feito'?semIc('check'):'<span aria-hidden="true">›</span>'}<span>${esc(linha)}</span></p></li>`; }).join('')}</ol>`+
     `<p class="mprace-nota">${esc(l.med?'Previsão pela mediana '+(l.nMed===2?'dos 2':'dos '+l.nMed)+' que já terminaram nesta sessão ('+mpDur(l.med)+' cada).':'Sem previsão ainda: ela aparece quando 2 agentes desta sessão terminarem.')}${l.antes?' '+esc('Antes desta leva: '+nPl(l.antes,'agente')+'.'):''}</p>`;
   return `<div class="mprace${l.rodando?' viva':''}${aberto?' aberta':''}" data-mprace="${escA(key)}">`+
     `<button type="button" class="mprace-h" id="${escA(o.id||'mprc')}" data-mpracetg="${escA(key)}" aria-expanded="${aberto}"><span class="mprace-ic" aria-hidden="true">${mpIc('raio')}</span><span class="mprace-t">${l.total===1?'1 agente':l.total+' agentes'}</span>`+
     `<span class="mprace-s"${l.rodando&&l.chega?` data-mpchega="${l.chega}" data-mpbase="${escA(l.feitos+' de '+l.total+(l.feitos===1?' terminou':' terminaram'))}"`:''}>${esc(mpLevaTx(l))}</span>`+
-    `<span class="mprace-bar" aria-hidden="true"><i style="--p:${pct.toFixed(3)}"></i></span><span class="mprace-ch" aria-hidden="true">${mpIc('seta')}</span></button>${lanes}</div>`;
+    `<span class="mprace-bar" aria-hidden="true"><i style="--p:${pct.toFixed(3)}"></i></span><span class="mprace-pct">${Math.round(pct*100)}%</span><span class="mprace-ch" aria-hidden="true">${mpIc('seta')}</span></button>${lanes}</div>`;
 }
 function mpRowHtml(t, sec){
   const i=mpRef(t), tit=esc(mdTitle(t.title||'tarefa')), k=mpKey(t);
   if(sec==='rodando'){
     const p=mpProgresso(t), rit=mpRitmo(t), temAg=(t.agentes||[]).length>0;
-    const cab=rit==='trabalhando'?(p.base==='historico'?`<span class="mpt-pct faixa">${esc(mpMinTx(p.feito))}</span>`:p.pct==null?'<span class="mpt-pct sem">sem previsão</span>':`<span class="mpt-pct">${Math.round(p.pct*100)}%</span>`):`<span class="mpt-tag">${rit==='livre'?'IA livre no terminal':'sem processo rodando'}</span>`;
+    const cab=rit==='trabalhando'?(p.base==='historico'?`<span class="mpt-pct" title="${escA('estimativa: tempo gasto contra o costume deste projeto')}">~${Math.round(p.aprox*100)}%</span>`:p.pct==null?'<span class="mpt-pct sem">sem previsão</span>':`<span class="mpt-pct">${Math.round(p.pct*100)}%</span>`):`<span class="mpt-tag">${rit==='livre'?'IA livre no terminal':'sem processo rodando'}</span>`;
     return `<div class="mpt run ${rit}" data-mpk="${i}"><div class="mpt-go" id="mpgo${i}" role="button" tabindex="0" data-mpabrir="${i}" aria-label="${escA('abrir '+mdTitle(t.title||'tarefa'))}">`+
       `<div class="mpt-l1">${rit==='trabalhando'?'<i class="mplive" aria-hidden="true"></i>':'<i class="mpdot" aria-hidden="true"></i>'}<b class="mpt-t">${tit}</b>${cab}</div>`+
       (rit!=='trabalhando'?'':p.base==='historico'?`<div class="mpt-bar faixa${p.passou?' passou':''}" role="img" aria-label="${escA(mpProgressoTx(p))}" style="--lo:${p.pLo.toFixed(3)};--hi:${p.pHi.toFixed(3)}"><b aria-hidden="true"></b><i style="--p:${p.pos.toFixed(3)}"></i></div>`
@@ -254,6 +256,7 @@ function mpTick(){
   const agora=Date.now(), put=(el, tx)=>{ if(el.__tx!==tx){ el.__tx=tx; el.textContent=tx; } };
   document.querySelectorAll('[data-mpel]').forEach(el=>put(el, 'há '+mpDur(agora-(+el.dataset.mpel||agora))));
   document.querySelectorAll('[data-mpt0]').forEach(el=>{ const p=Math.min(.95, Math.max(0, (agora-(+el.dataset.mpt0||agora))/(+el.dataset.mpmed||1))).toFixed(3); if(el.__p!==p){ el.__p=p; el.style.setProperty('--p', p); } });
+  document.querySelectorAll('[data-mppct0]').forEach(el=>put(el, '~'+Math.round(Math.min(.95, Math.max(0, (agora-(+el.dataset.mppct0||agora))/(+el.dataset.mpmed||1)))*100)+'%'));
   document.querySelectorAll('[data-mpchega]').forEach(el=>{ const f=(+el.dataset.mpchega||0)-agora; put(el, el.dataset.mpbase+' · '+(f<=0?'os que faltam já passaram do tempo dos outros':mpFaltaTx(f/MP_MIN))); });
 }
 // laço: só com a tela na frente (Meu trabalho por projeto) ou com a faixa de agentes de um terminal visível

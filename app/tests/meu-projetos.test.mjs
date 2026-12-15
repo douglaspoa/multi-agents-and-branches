@@ -40,7 +40,10 @@ test('progresso: com previsão da tarefa dá porcentagem; só com o costume do p
   assert.equal(P.mpProgressoTx(p), '22 de ~40 min · falta ~18 min');
   assert.match(P.mpProgressoDeOnde(p), /previsão feita ao criar a tarefa — é estimativa/);
   const h = P.mpProgresso(T({ mins: 14, projMed: 30, projLo: 20, projHi: 60, projN: 5 }));
-  assert.deepEqual([h.base, h.pct, h.falta, h.lo, h.hi, h.n, h.passou], ['historico', null, null, 20, 60, 5, 0], 'costume do projeto não vira porcentagem nem "falta X"');
+  assert.deepEqual([h.base, h.pct, h.falta, h.lo, h.hi, h.n, h.passou], ['historico', null, null, 20, 60, 5, 0], 'costume do projeto não vira "falta X" nem porcentagem cheia');
+  assert.equal(Math.round(h.aprox * 100), 47, 'mas dá um número aproximado pra barra: gasto contra a mediana');
+  assert.ok(P.mpProgresso(T({ mins: 300, projMed: 30, projLo: 20, projHi: 60, projN: 5 })).aprox <= 0.95, 'nunca chega a 100% sozinho');
+  assert.match(JS, /~\$\{Math\.round\(p\.aprox\*100\)\}%/, 'o número aproximado sai sempre com til');
   assert.equal(P.mpProgressoTx(h), '14 min de trabalho · aqui costuma levar de 20 min a 1h00');
   assert.match(P.mpProgressoDeOnde(h), /faixa das 5 últimas entregas deste projeto — não é promessa/);
   assert.ok(h.pos > 0 && h.pos < h.pLo && h.pLo < h.pHi && h.pHi <= 1, 'a barra anda até a faixa marcada');
