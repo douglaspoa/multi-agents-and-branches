@@ -33,23 +33,27 @@ function mpSt(t){ if(!t) return ''; if((+t.asks||0)>0) return 'asking'; if(t.fla
 function mpRitmo(t){ return t.busy?'trabalhando':t.term?'livre':'parada'; }
 function mpMinTx(m){ m=Math.max(0, Math.round(+m||0)); return m<60?m+' min':Math.floor(m/60)+'h'+String(m%60).padStart(2,'0'); }
 function mpFaltaTx(min){ return min==null?'':min<1?'falta menos de 1 min':'falta ~'+mpMinTx(min); }
-/** Progresso da tarefa: minutos com atividade contra o esperado. base: 'previsao' (salva ao criar) · 'historico'
- *  (mediana de pelo menos 3 entregas do projeto) · '' (não dá pra dizer — pct null). Nunca chega a 100% sozinho. */
+/** Progresso da tarefa. base 'previsao': há previsão salva DA TAREFA — minutos trabalhados contra ela, com porcentagem
+ *  (nunca 100% sozinha). base 'historico': só há o costume do projeto (pelo menos 3 entregas) — vira FAIXA (de lo a hi
+ *  minutos), sem porcentagem: medido em entregas reais, a mediana sozinha erra mais de 50% em metade dos casos e uma em
+ *  cada cinco tarefas leva mais que o dobro. base '': não dá pra dizer. */
 function mpProgresso(t){
-  const feito=Math.max(0, Math.round(+t.mins||0)), est=+t.estMin>0, hist=!est && +t.projMed>0 && (+t.projN||0)>=3;
-  const esp=est?+t.estMin:hist?+t.projMed:0;
-  if(!esp) return { base:'', feito, esperado:0, pct:null, falta:null, passou:0, n:0, ate:0 };
-  return { base:est?'previsao':'historico', feito, esperado:Math.round(esp), pct:Math.min(.97, feito/esp), falta:Math.max(0, Math.round(esp-feito)),
-    passou:feito>esp?Math.round(feito-esp):0, n:est?0:(+t.projN||0), ate:est?Math.round(+t.estHi||0):0 };
+  const feito=Math.max(0, Math.round(+t.mins||0));
+  if(+t.estMin>0){ const esp=+t.estMin; return { base:'previsao', feito, esperado:Math.round(esp), pct:Math.min(.97, feito/esp), falta:Math.max(0, Math.round(esp-feito)), passou:feito>esp?Math.round(feito-esp):0, ate:Math.round(+t.estHi||0), n:0, lo:0, hi:0 }; }
+  if(+t.projMed>0 && (+t.projN||0)>=3){ const med=Math.round(+t.projMed), lo=Math.round(+t.projLo||med), hi=Math.max(lo, Math.round(+t.projHi||med));
+    return { base:'historico', feito, esperado:med, pct:null, falta:null, passou:feito>hi?feito-hi:0, ate:0, n:+t.projN, lo, hi, pos:Math.min(1, feito/(hi*1.25)), pLo:lo/(hi*1.25), pHi:.8 }; }
+  return { base:'', feito, esperado:0, pct:null, falta:null, passou:0, n:0, ate:0, lo:0, hi:0 };
 }
+function mpFaixaTx(p){ return p.lo===p.hi?'~'+mpMinTx(p.lo):p.hi<60?'de '+p.lo+' a '+p.hi+' min':'de '+mpMinTx(p.lo)+' a '+mpMinTx(p.hi); }
 function mpProgressoTx(p){
+  if(p.base==='historico') return mpMinTx(p.feito)+' de trabalho · '+(p.passou?'já passou do costume daqui ('+mpFaixaTx(p)+')':'aqui costuma levar '+mpFaixaTx(p));
   if(!p.esperado) return p.feito?mpMinTx(p.feito)+' de trabalho · sem previsão ainda':'sem previsão ainda';
   const de=p.feito+' de ~'+mpMinTx(p.esperado);
   if(!p.passou) return de+' · '+mpFaltaTx(p.falta);
   if(p.ate && p.feito<=p.ate) return de+' · passou '+mpMinTx(p.passou)+', ainda dentro da faixa prevista';
-  return de+' · passou '+mpMinTx(p.passou)+(p.base==='previsao'?' da previsão':' do costume');
+  return de+' · passou '+mpMinTx(p.passou)+' da previsão';
 }
-function mpProgressoDeOnde(p){ return p.base==='previsao'?'previsão feita ao criar a tarefa':p.base==='historico'?'pela mediana das '+p.n+' últimas entregas deste projeto':'ainda não há 3 entregas neste projeto pra comparar'; }
+function mpProgressoDeOnde(p){ return p.base==='previsao'?'previsão feita ao criar a tarefa — é estimativa':p.base==='historico'?'faixa das '+p.n+' últimas entregas deste projeto — não é promessa':'ainda não há 3 entregas neste projeto pra comparar'; }
 /** Marcos da tarefa. atual = índice (0..3) do marco em que ela está; -1 = nem começou; 4 = todos passados (integrada).
  *  fase vem do banco: 1 teve atividade · 2 editou arquivo · 3 rodou comando depois de editar. */
 const MP_MARCOS=['Entendendo','Construindo','Conferindo','Entregue'];
@@ -188,10 +192,12 @@ function mpRowHtml(t, sec){
   const i=mpRef(t), tit=esc(mdTitle(t.title||'tarefa')), k=mpKey(t);
   if(sec==='rodando'){
     const p=mpProgresso(t), rit=mpRitmo(t), temAg=(t.agentes||[]).length>0;
-    const cab=rit==='trabalhando'?(p.pct==null?'<span class="mpt-pct sem">sem previsão</span>':`<span class="mpt-pct">${Math.round(p.pct*100)}%</span>`):`<span class="mpt-tag">${rit==='livre'?'IA livre no terminal':'sem processo rodando'}</span>`;
+    const cab=rit==='trabalhando'?(p.base==='historico'?`<span class="mpt-pct faixa">${esc(mpMinTx(p.feito))}</span>`:p.pct==null?'<span class="mpt-pct sem">sem previsão</span>':`<span class="mpt-pct">${Math.round(p.pct*100)}%</span>`):`<span class="mpt-tag">${rit==='livre'?'IA livre no terminal':'sem processo rodando'}</span>`;
     return `<div class="mpt run ${rit}" data-mpk="${i}"><div class="mpt-go" id="mpgo${i}" role="button" tabindex="0" data-mpabrir="${i}" aria-label="${escA('abrir '+mdTitle(t.title||'tarefa'))}">`+
       `<div class="mpt-l1">${rit==='trabalhando'?'<i class="mplive" aria-hidden="true"></i>':'<i class="mpdot" aria-hidden="true"></i>'}<b class="mpt-t">${tit}</b>${cab}</div>`+
-      (rit==='trabalhando'?`<div class="mpt-bar${p.pct==null?' semmed':''}${p.passou?' passou':''}" role="progressbar" aria-valuemin="0" aria-valuemax="100"${p.pct!=null?` aria-valuenow="${Math.round(p.pct*100)}"`:''} aria-label="progresso pela previsão"><i style="--p:${p.pct==null?0:p.pct.toFixed(3)}"></i></div>`+
+      (rit!=='trabalhando'?'':p.base==='historico'?`<div class="mpt-bar faixa${p.passou?' passou':''}" role="img" aria-label="${escA(mpProgressoTx(p))}" style="--lo:${p.pLo.toFixed(3)};--hi:${p.pHi.toFixed(3)}"><b aria-hidden="true"></b><i style="--p:${p.pos.toFixed(3)}"></i></div>`
+        :`<div class="mpt-bar${p.pct==null?' semmed':''}${p.passou?' passou':''}" role="progressbar" aria-valuemin="0" aria-valuemax="100"${p.pct!=null?` aria-valuenow="${Math.round(p.pct*100)}"`:''} aria-label="progresso pela previsão"><i style="--p:${p.pct==null?0:p.pct.toFixed(3)}"></i></div>`)+
+      (rit==='trabalhando'?
         `<p class="mpt-eta" title="${escA(mpProgressoDeOnde(p))}">${esc(mpProgressoTx(p))}<small>${esc(mpProgressoDeOnde(p))}</small></p>`:'')+
       mpMarcosHtml(t)+(t.lastText?`<p class="mpt-do"><span aria-hidden="true">›</span><span>${esc(t.lastText)}</span><time>${esc(mpQuando(t.lastTs))}</time></p>`:'')+`</div>`+
       (temAg?mpRaceHtml(k, t.agentes, !!t.busy, { id:'mprc'+i }):'')+`</div>`;

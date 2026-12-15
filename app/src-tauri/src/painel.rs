@@ -40,6 +40,10 @@ pub(crate) struct PainelTask {
     pub(crate) reqs: i64,
     /// mediana dos minutos das tarefas já entregues do projeto (0 = menos de 3 entregues) e quantas entraram na conta
     pub(crate) proj_med: f64,
+    /// a faixa do costume: 1º e 3º quartil dos mesmos minutos (0 sem histórico). A tela mostra a faixa, não um número só:
+    /// medido em entregas reais, a mediana sozinha erra mais de 50% em metade dos casos.
+    pub(crate) proj_lo: f64,
+    pub(crate) proj_hi: f64,
     pub(crate) proj_n: i64,
     /// os sub-agentes que a sessão de terminal desta tarefa disparou (só tarefa aberta; os 60 mais recentes)
     pub(crate) agentes: Vec<PainelAgente>,
@@ -73,6 +77,12 @@ pub(crate) fn painel_mediana(v: &mut [i64]) -> f64 {
     let n = v.len();
     if n % 2 == 1 { v[n / 2] as f64 } else { (v[n / 2 - 1] + v[n / 2]) as f64 / 2.0 }
 }
+/// (1º quartil, 3º quartil) de uma lista JÁ ORDENADA, pelo vizinho mais próximo. Pura.
+pub(crate) fn painel_quartis(v: &[i64]) -> (f64, f64) {
+    if v.is_empty() { return (0.0, 0.0); }
+    let n = (v.len() - 1) as f64;
+    (v[(n * 0.25).round() as usize] as f64, v[(n * 0.75).round() as usize] as f64)
+}
 /// (min, minLo, minHi) da previsão salva — tolera JSON antigo, sem faixa, ou quebrado. Pura.
 pub(crate) fn painel_previsao(json: &str) -> (f64, f64, f64) {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return (0.0, 0.0, 0.0) };
@@ -105,6 +115,7 @@ pub(crate) fn painel_do_projeto(conn: &Connection, repo: &str, proj: &str, agora
         .unwrap_or_default();
     let proj_n = hist.len() as i64;
     let proj_med = if proj_n >= 3 { painel_mediana(&mut hist) } else { 0.0 };
+    let (proj_lo, proj_hi) = if proj_n >= 3 { painel_quartis(&hist) } else { (0.0, 0.0) }; // hist já saiu ordenado da mediana
     let sql = format!(
         "SELECT id,title,status,COALESCE(stage,''),COALESCE(agent,''),flag,COALESCE(branch,''),created_at,{fin},{spec},COALESCE(json_array_length(json_extract(spec_json,'$.requirements')),0) FROM task ORDER BY created_at",
         fin = finished_at_sql(tem_closed), spec = ALL_TASK_SPEC_SQL
@@ -120,7 +131,7 @@ pub(crate) fn painel_do_projeto(conn: &Connection, repo: &str, proj: &str, agora
             created_at: r.get::<_, Option<i64>>(7)?.unwrap_or(0),
             finished_at: r.get::<_, Option<i64>>(8).unwrap_or(None).unwrap_or(0),
             reqs: r.get::<_, Option<i64>>(11).unwrap_or(None).unwrap_or(0),
-            proj_med, proj_n,
+            proj_med, proj_n, proj_lo, proj_hi,
             ..Default::default()
         })
     });
@@ -304,6 +315,9 @@ mod painel_tests {
         assert_eq!(painel_mediana(&mut []), 0.0);
         assert_eq!(painel_mediana(&mut [9, 1, 5]), 5.0);
         assert_eq!(painel_mediana(&mut [10, 2, 4, 6]), 5.0);
+        assert_eq!(painel_quartis(&[]), (0.0, 0.0));
+        assert_eq!(painel_quartis(&[4, 6, 9]), (6.0, 9.0));
+        assert_eq!(painel_quartis(&[2, 4, 6, 8, 10, 12, 14, 16, 18]), (6.0, 14.0));
         assert_eq!(painel_previsao(r#"{"total":{"min":51,"minLo":35.7,"minHi":76.5}}"#), (51.0, 35.7, 76.5));
         assert_eq!(painel_previsao(r#"{"total":{"min":40}}"#), (40.0, 28.0, 60.0));
         assert_eq!(painel_previsao("quebrado"), (0.0, 0.0, 0.0));

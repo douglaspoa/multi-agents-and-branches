@@ -8,7 +8,7 @@ const P = new Function(JS.slice(JS.indexOf('// @mp-puro-inicio'), JS.indexOf('//
   + '\nreturn { MP_MARCOS, MP_VOCE_ST, MP_REV_ST, mpSecao, mpSt, mpRitmo, mpProgresso, mpProgressoTx, mpProgressoDeOnde, mpMarco, mpMediana, mpDur, mpMinTx, mpFaltaTx, mpAgEstado, mpLevas, mpLeva, mpLevaTx, mpAgPct, mpDiasAtras, mpSeq, mpGrupos, mpPlacar, mpBate, mpColunas, mpPeso };')();
 const MIN = 60000, DIA = 86400000;
 const AGORA = new Date(2026, 11, 15, 15, 0, 0).getTime(); // terça, 15h (hora local)
-const T = (o) => Object.assign({ repo: '/p/loja', proj: 'loja', id: 'x', title: 'Tarefa', status: 'queued', flag: null, asks: 0, busy: false, term: false, mins: 0, estMin: 0, estLo: 0, estHi: 0, projMed: 0, projN: 0, fase: 0, lastTs: 0, createdAt: 1, finishedAt: 0, prUrl: null, agentes: [] }, o);
+const T = (o) => Object.assign({ repo: '/p/loja', proj: 'loja', id: 'x', title: 'Tarefa', status: 'queued', flag: null, asks: 0, busy: false, term: false, mins: 0, estMin: 0, estLo: 0, estHi: 0, projMed: 0, projLo: 0, projHi: 0, projN: 0, fase: 0, lastTs: 0, createdAt: 1, finishedAt: 0, prUrl: null, agentes: [] }, o);
 
 test('seção: o que pede a pessoa vem antes de tudo; encerrada sem entregar some; rascunho não é trabalho', () => {
   assert.equal(P.mpSecao(T({ status: 'running', asks: 1 })), 'voce', 'pergunta aberta vence o rodando');
@@ -34,14 +34,18 @@ test('etiqueta: usa as chaves da fonte única de status (STATUS_META) — nada d
   assert.match(JS, /function mpStChip\(t\)\{ const st=mpSt\(t\); return typeof stBadge==='function'\?stBadge\(st\)/);
 });
 
-test('progresso: previsão salva primeiro, depois a mediana do projeto (só com 3 entregas), senão diz que não sabe', () => {
+test('progresso: com previsão da tarefa dá porcentagem; só com o costume do projeto dá FAIXA, sem porcentagem', () => {
   const p = P.mpProgresso(T({ mins: 22, estMin: 40, estLo: 28, estHi: 60 }));
   assert.deepEqual([p.base, p.feito, p.esperado, p.falta, p.passou, Math.round(p.pct * 100)], ['previsao', 22, 40, 18, 0, 55]);
   assert.equal(P.mpProgressoTx(p), '22 de ~40 min · falta ~18 min');
-  assert.equal(P.mpProgressoDeOnde(p), 'previsão feita ao criar a tarefa');
-  const h = P.mpProgresso(T({ mins: 14, projMed: 20, projN: 5 }));
-  assert.deepEqual([h.base, h.esperado, h.falta, h.n], ['historico', 20, 6, 5]);
-  assert.match(P.mpProgressoDeOnde(h), /mediana das 5 últimas entregas deste projeto/);
+  assert.match(P.mpProgressoDeOnde(p), /previsão feita ao criar a tarefa — é estimativa/);
+  const h = P.mpProgresso(T({ mins: 14, projMed: 30, projLo: 20, projHi: 60, projN: 5 }));
+  assert.deepEqual([h.base, h.pct, h.falta, h.lo, h.hi, h.n, h.passou], ['historico', null, null, 20, 60, 5, 0], 'costume do projeto não vira porcentagem nem "falta X"');
+  assert.equal(P.mpProgressoTx(h), '14 min de trabalho · aqui costuma levar de 20 min a 1h00');
+  assert.match(P.mpProgressoDeOnde(h), /faixa das 5 últimas entregas deste projeto — não é promessa/);
+  assert.ok(h.pos > 0 && h.pos < h.pLo && h.pLo < h.pHi && h.pHi <= 1, 'a barra anda até a faixa marcada');
+  assert.equal(P.mpProgressoTx(P.mpProgresso(T({ mins: 90, projMed: 30, projLo: 20, projHi: 60, projN: 5 }))), '1h30 de trabalho · já passou do costume daqui (de 20 min a 1h00)');
+  assert.equal(P.mpProgressoTx(P.mpProgresso(T({ mins: 5, projMed: 20, projN: 3 }))), '5 min de trabalho · aqui costuma levar ~20 min', 'sem quartis (dado antigo): a mediana, como aproximação');
   const s = P.mpProgresso(T({ mins: 9, projMed: 20, projN: 2 }));
   assert.deepEqual([s.base, s.pct, s.falta], ['', null, null], '2 entregas não são histórico');
   assert.equal(P.mpProgressoTx(s), '9 min de trabalho · sem previsão ainda');
@@ -53,8 +57,8 @@ test('progresso: passou da previsão nunca vira 100% nem número negativo — di
   assert.ok(dentro.pct <= 0.97 && dentro.falta === 0 && dentro.passou === 10);
   assert.equal(P.mpProgressoTx(dentro), '50 de ~40 min · passou 10 min, ainda dentro da faixa prevista');
   assert.equal(P.mpProgressoTx(P.mpProgresso(T({ mins: 75, estMin: 40, estHi: 60 }))), '75 de ~40 min · passou 35 min da previsão');
-  assert.equal(P.mpProgressoTx(P.mpProgresso(T({ mins: 90, projMed: 20, projN: 4 }))), '90 de ~20 min · passou 1h10 do costume');
   assert.equal(P.mpFaltaTx(0.4), 'falta menos de 1 min');
+  assert.equal(P.mpProgressoTx(P.mpProgresso(T({ mins: 15, projMed: 21, projLo: 14, projHi: 38, projN: 3 }))), '15 min de trabalho · aqui costuma levar de 14 a 38 min');
   assert.equal(P.mpMinTx(125), '2h05');
 });
 

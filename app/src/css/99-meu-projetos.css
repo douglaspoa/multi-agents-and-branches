@@ -91,6 +91,11 @@
 .mpt-bar{height:8px;border-radius:999px;background:var(--wash-2);overflow:hidden}
 .mpt-bar i{display:block;height:100%;width:calc(var(--p) * 100%);min-width:8px;border-radius:999px;background:var(--mp-run);transition:width .8s ease}
 .mpt-bar.passou i{background:var(--warn)}
+/* sem previsão da tarefa: a barra é o tempo já gasto e a faixa marcada é onde as entregas deste projeto costumam terminar */
+.mpt-bar.faixa{position:relative;overflow:visible}
+.mpt-bar.faixa b{position:absolute;top:-3px;bottom:-3px;left:calc(var(--lo) * 100%);width:calc((var(--hi) - var(--lo)) * 100%);min-width:6px;border-radius:5px;background:color-mix(in srgb,var(--mp-run) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mp-run) 45%,transparent)}
+.mpt-bar.faixa i{position:relative}
+.mpt-pct.faixa{font-size:var(--fs-md)}
 .mpt-bar.semmed i,.mplane.semmed.rodando .mplane-fill{width:36%;background:linear-gradient(90deg,transparent,var(--mp-run),transparent);animation:mp-vai 1.6s ease-in-out infinite}
 @keyframes mp-vai{0%{transform:translateX(-110%)}100%{transform:translateX(290%)}}
 .mpt-eta{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin:0;font-size:var(--fs-sm);color:var(--text);font-variant-numeric:tabular-nums}
