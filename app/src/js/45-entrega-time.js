@@ -5,11 +5,39 @@
 let ctpTask=null;   // cartão aberto na aba ativa
 const ctpCache={};  // cloudId → { task, arts, urls:{storage_path→url assinada}, act, loaded }
 
-// Abre a tarefa do time. Se for MINHA e existir localmente → abre a aba completa da tarefa
-// (código, conversa, entrega); senão → página de entrega com o que o time publicou.
+// @ctp-puro-inicio — onde a tarefa do cartão mora NESTA máquina (testado em app/tests/entrega-time-abrir.test.mjs)
+// 15/12 (dono: "clico em abrir tarefa ou ver conversa e ele simplesmente não abre o chat"): a tarefa era dele, de
+// OUTRO projeto que não o aberto — o app só procurava no projeto ativo e caía na página de leitura do time.
+// ct = cartão; ativas = tarefas do projeto aberto; todas = list_all_tasks (cada uma com repo); mapa = sb:tmap (local→cartão).
+// Devolve { id, repo } (repo '' = projeto aberto) ou null = nesta máquina só existe o cartão.
+function ctpOndeMora(ct, ativas, todas, mapa, repoAtivo){
+  if(!ct) return null;
+  const doMapa=new Set(); for(const k in (mapa||{})) if(mapa[k]===ct.id) doMapa.add(k);
+  const lid=(ct.local_id && !String(ct.local_id).startsWith('card-'))?String(ct.local_id):'';
+  // o id local é só um apelido (pode repetir entre projetos): pelo local_id, a branch tem que bater quando as duas existem
+  const serve=t=>!!t && (doMapa.has(t.id) || (t.id===lid && !(ct.branch && t.branch && ct.branch!==t.branch)));
+  const a=(ativas||[]).find(serve); if(a) return { id:a.id, repo:'' };
+  const f=(todas||[]).filter(t=>t && t.repo && t.repo!==repoAtivo && serve(t));
+  const b=f.find(t=>ct.branch && t.branch===ct.branch) || (f.length===1?f[0]:null);
+  return b?{ id:b.id, repo:b.repo }:null;
+}
+// @ctp-puro-fim
+function ctpOnde(ct){ return ctpOndeMora(ct, state.tasks, (typeof allTasksCache!=='undefined'&&allTasksCache)||[], (typeof tmap==='function')?tmap():{}, state.repo); }
+function ctpAbrirOnde(o){ if(!o.repo){ openWorkspace(o.id); return; } if(typeof switchToProjectTask==='function') switchToProjectTask(o.repo, o.id); }
+// Abre a tarefa do time. Se ela existe NESTA máquina (no projeto aberto ou em outro) → abre a aba completa da tarefa
+// (conversa, código, entrega), trocando de projeto se preciso; senão → página de leitura com o que o time publicou.
 function openCloudTaskPage(ct){
-  const m=tmap(); const localId=Object.keys(m).find(k=>m[k]===ct.id);
-  if(localId && (state.tasks||[]).some(t=>t.id===localId)){ openWorkspace(localId); return; }
+  const o=ctpOnde(ct);
+  if(o){ ctpAbrirOnde(o); return; }
+  // é minha e já foi iniciada, mas a lista dos outros projetos ainda não carregou (ou está velha): confere antes de desistir
+  const me=(typeof cloudUserId==='function')?cloudUserId():'';
+  if(me && ct && ct.assignee===me && ct.local_id && !String(ct.local_id).startsWith('card-') && typeof loadAllTasks==='function'){
+    loadAllTasks(true).catch(()=>{}).then(()=>{ const o2=ctpOnde(ct); if(o2) ctpAbrirOnde(o2); else ctpAbrirLeitura(ct); });
+    return;
+  }
+  ctpAbrirLeitura(ct);
+}
+function ctpAbrirLeitura(ct){
   const id='cttask:'+ct.id;
   let tab=tabById(id);
   if(!tab){ tab={id, kind:'cttask', ct, title:(ct.title||'Tarefa do colega').slice(0,28)}; TABS.push(tab); }
