@@ -483,8 +483,9 @@ try{
       cmdMsgs().push({ r:'bot', k:'txt', text:'Pronto.' }); // a conversa não está no meio de uma pergunta do Comando
       const n0=cmdMsgs().length; let viuFoco=false; const olho=setInterval(()=>{ if(document.querySelector('.cmdvivo-foco')) viuFoco=true; }, 40);
       const t0=Date.now(); await cmdSay('via rapida abre a primeira'); const dur=Date.now()-t0; clearInterval(olho); await sleep(500);
-      const abriu=!!alvo && activeTab==='task:'+alvo.id, disse=cmdMsgs().slice(n0).some(m=>/^Abrindo /.test(m.text||''));
-      await ok('ao vivo: pedido curto abre a tarefa pela via rápida, mostrando o foco na tela, sem subir o agente', abriu && disse && viuFoco && !cmdMsgs().slice(n0).some(m=>m.ag), 'aba='+activeTab+' foco='+viuFoco+' ms='+dur);
+      const tAlvo=alvo&&T(alvo.id), rasc=!!tAlvo && tAlvo.status==='draft' && !taskStarted(tAlvo); // rascunho não iniciado abre no editor (openOrEdit): qual tarefa é a primeira depende de quando o app conferiu as integradas
+      const abriu=!!alvo && (activeTab==='task:'+alvo.id || (rasc && /^form:/.test(String(activeTab)))), disse=cmdMsgs().slice(n0).some(m=>/^Abrindo /.test(m.text||''));
+      await ok('ao vivo: pedido curto abre a tarefa pela via rápida, mostrando o foco na tela, sem subir o agente', abriu && disse && viuFoco && !cmdMsgs().slice(n0).some(m=>m.ag), 'aba='+activeTab+' alvo='+(alvo&&alvo.id)+(rasc?' (rascunho)':'')+' foco='+viuFoco+' ms='+dur);
       openTab('comando'); await sleep(300); const n1=cmdMsgs().length; await cmdSay('via rapida o que me espera'); await sleep(300);
       await ok('ao vivo: leitura simples responde com o cartão do app', cmdMsgs().slice(n1).some(m=>m.k==='espera'));
       const n2=cmdMsgs().length; await cmdSay('via rapida inventa'); await until(()=>!CMD.busy, 20000); await sleep(300);
