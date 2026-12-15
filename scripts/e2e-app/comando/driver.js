@@ -460,9 +460,10 @@ try{
     await ok('pendências: ligar tarefa pelo painel (escolhendo na lista)', pdLista()[1].tarefas.length===antes+1 && pdLista()[1].tarefas.some(t=>t.id===R9[8].id));
     /* todas as tarefas ligadas terminaram → destaque no painel + aviso no chat, UMA vez */
     { const p=pdNova('Levar a entrega pra homol', Date.now(), 'pz1'), enc={ id:'zz-905', title:'Tarefa já integrada', status:'merged', flag:'closed' }; state.tasks.push(enc); p.tarefas=[{ id:'zz-905', code:'', title:'Tarefa já integrada', repo:'' }]; PD.itens.unshift(p);
-      const n0=cmdMsgs().length; pdVigia(); pdVigia(); if(!state.tasks.includes(enc)) state.tasks.push(enc); CMD.sideHtml=null; cmdPaint(true); await sleep(300);
+      const n0=cmdMsgs().length; pdVigia(); pdVigia(); if(!state.tasks.includes(enc)) state.tasks.push(enc); CMD.sideHtml=null; cmdPaint(true);
+      const destaque=!!side.querySelector('.pdi.pronta [data-pdconclui]'); await sleep(300); // lido na hora: uma atualização do app no meio da espera troca state.tasks e leva a tarefa de mentira embora
       const avisos=cmdMsgs().slice(n0).filter(m=>/pronta pra concluir/.test(m.text||''));
-      await ok('pendências: quando as tarefas ligadas terminam, avisa no chat uma vez e destaca no painel', avisos.length===1 && /Levar a entrega pra homol/.test(avisos[0].text) && !!side.querySelector('.pdi.pronta [data-pdconclui]'), 'avisos='+avisos.length);
+      await ok('pendências: quando as tarefas ligadas terminam, avisa no chat uma vez e destaca no painel', avisos.length===1 && /Levar a entrega pra homol/.test(avisos[0].text) && destaque, 'avisos='+avisos.length+' destaque='+destaque);
       await sleep(200); await R('SHOT pendencias'); await sleep(500);
       const r8=await cmdAgFerramenta({ tool:'agir', args:{ acao:'concluir_pendencia', alvo:'entrega pra homol' } });
       await ok('pendências: "terminei" conclui a pendência', /Concluí a pendência/.test(r8) && pdLista().find(x=>x.id==='pz1').feita===true, r8.slice(0,90));
