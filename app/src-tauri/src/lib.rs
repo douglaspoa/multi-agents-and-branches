@@ -5094,6 +5094,7 @@ pub fn run() {
             read_artifact_raw,
             ai_decompose,
             comando_plan,
+            comando_rapido,
             comando_log,
             comando_portavoz,
             comando_agente,

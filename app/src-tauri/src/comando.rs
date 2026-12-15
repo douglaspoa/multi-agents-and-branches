@@ -21,6 +21,19 @@ pub(crate) fn comando_plan(state: State<AppState>, prompt: String, system: Optio
     let tmp = std::env::temp_dir();
     ai_once::ai_once_as("comando", repo_of(&state).ok().as_deref(), ai_once::AiOnce { prompt: &p, tier: ai_once::Tier::Capaz, claude_model: Some("claude-sonnet-5"), claude_extra: &extra, cwd: Some(tmp.as_path()), secs: 90 })
 }
+/// VIA RÁPIDA DO COMANDO (15/12, 89-comando-vivo.js): pedido curto e simples (abrir uma tarefa, ir pra uma tela, ver o que
+/// espera a pessoa) não precisa do agente com ferramentas (mediana medida de 37 s por resposta). Uma chamada enxuta, com o
+/// modelo rápido e um pedido pequeno, devolve UMA linha JSON com a ação; o front valida contra a lista do que é permitido
+/// e, na dúvida, entrega ao agente. Mesmo modo enxuto do comando_plan (sem ferramentas, sem MCP, sem sessão).
+#[tauri::command(async)]
+pub(crate) fn comando_rapido(state: State<AppState>, prompt: String, system: String) -> Result<String, String> {
+    let p: String = prompt.trim().chars().take(12000).collect();
+    let sys: String = system.trim().chars().take(6000).collect();
+    if p.is_empty() || sys.is_empty() { return Err("sem pedido".to_string()); }
+    let extra: Vec<String> = ["--strict-mcp-config", "--tools", "", "--system-prompt", sys.as_str(), "--setting-sources", "", "--no-session-persistence"].iter().map(|x| x.to_string()).collect();
+    let tmp = std::env::temp_dir();
+    ai_once::ai_once_as("comando", repo_of(&state).ok().as_deref(), ai_once::AiOnce { prompt: &p, tier: ai_once::Tier::Rapido, claude_model: Some("claude-haiku-5-5"), claude_extra: &extra, cwd: Some(tmp.as_path()), secs: 20 })
+}
 /// DIÁRIO DO COMANDO: cada pedido, o plano que saiu e se a pessoa confirmou ou disse "não é isso" — uma linha JSON por
 /// evento em ~/.constellation/comando.jsonl (só nesta máquina). É a matéria-prima pra medir a assertividade.
 #[tauri::command(async)]

@@ -477,6 +477,19 @@ try{
     document.getElementById('cmdPainelBtn').click(); await sleep(300); const recolhido=document.getElementById('cmdSide').hidden && document.querySelector('.cmdpg').classList.contains('solo') && /Mostrar tarefas e pendências/.test(document.getElementById('cmdPainelBtn').textContent);
     document.getElementById('cmdPainelBtn').click(); await sleep(300);
     await ok('pendências: o botão recolhe o painel (a conversa ocupa a tela) e traz de volta', recolhido && !!document.querySelector('#cmdSide .pdpn'));
+    /* AO VIVO (15/12): a via rápida abre a tarefa (com o foco na tela), responde em cartão, e na dúvida entrega ao agente */
+    { const refs=cmdRefs(), alvo=refs[0]; openTab('comando'); await sleep(300);
+      const n0=cmdMsgs().length; let viuFoco=false; const olho=setInterval(()=>{ if(document.querySelector('.cmdvivo-foco')) viuFoco=true; }, 40);
+      const t0=Date.now(); await cmdSay('via rapida abre a primeira'); const dur=Date.now()-t0; clearInterval(olho); await sleep(500);
+      const abriu=!!alvo && activeTab==='task:'+alvo.id, disse=cmdMsgs().slice(n0).some(m=>/^Abrindo /.test(m.text||''));
+      await ok('ao vivo: pedido curto abre a tarefa pela via rápida, mostrando o foco na tela, sem subir o agente', abriu && disse && viuFoco && !cmdMsgs().slice(n0).some(m=>m.ag), 'aba='+activeTab+' foco='+viuFoco+' ms='+dur);
+      openTab('comando'); await sleep(300); const n1=cmdMsgs().length; await cmdSay('via rapida o que me espera'); await sleep(300);
+      await ok('ao vivo: leitura simples responde com o cartão do app', cmdMsgs().slice(n1).some(m=>m.k==='espera'));
+      const n2=cmdMsgs().length; await cmdSay('via rapida inventa'); await until(()=>!CMD.busy, 20000); await sleep(300);
+      await ok('ao vivo: tarefa que não existe na resposta não abre nada — o agente assume', activeTab!=='task:ZZ-999' && cmdMsgs().slice(n2).some(m=>m.r==='bot' && /não sei/.test(m.text||'')), cmdMsgs().slice(n2).map(m=>(m.k||m.r)+':'+String(m.text||'').slice(0,30)).join(' | '));
+      const n3=cmdMsgs().length; await cmdSay('abre a central'); await sleep(400);
+      await ok('ao vivo: navegação pelo nome da tela sai na hora, sem IA', (tabById(activeTab)||{}).kind==='flow' && cmdMsgs().slice(n3).some(m=>/^Abri Central/.test(m.text||'')), 'aba='+activeTab);
+      openTab('comando'); await sleep(300); }
     /* arquivos do computador (11/12): o agente lista a pasta pessoal e é barrado em pasta oculta */
     { const l1=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'pasta_do_computador', alvo:'~' } }), l2=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'pasta_do_computador', alvo:'~/.ssh' } }), l3=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'arquivo_do_computador', alvo:'Downloads/nao-existe-mesmo.xls' } });
       await ok('arquivos do computador: lista a pasta pessoal, recusa pasta oculta e diz quando o arquivo não existe', /^(Em “~”|Nada em “~”)/.test(l1) && /Não consegui listar: .*ocult/.test(l2) && /Não consegui trazer o arquivo: não achei/.test(l3), [l1,l2,l3].map(x=>String(x).slice(0,70)).join(' | ')); }

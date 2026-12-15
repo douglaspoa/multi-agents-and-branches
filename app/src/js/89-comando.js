@@ -869,14 +869,19 @@ function cmdVoiceListen(on){
   const R=cmdVoiceApi(); if(!R) return;
   if(!on){ CMDV.live=false; clearTimeout(CMDV.cao); try{ if(CMDV.rec) CMDV.rec.abort(); }catch(_){ } CMDV.rec=null; return cmdVoicePaint(); }
   // ocupado = não ouve — MENOS quando o agente espera um "sim"/"não" num cartão: aí a resposta falada é o clique
-  if(CMDV.live || !CMDV.on || CMDV.speaking || (CMD.busy && !(typeof CMDAG!=='undefined' && CMDAG.espera && !CMDAG.espera.done))) return;
+  // ocupado TAMBÉM ouve (15/12): a única fala que vale é a que interrompe ("para", "cancela") ou o sim/não de um cartão
+  if(CMDV.live || !CMDV.on || CMDV.speaking) return;
   const r=new R(); r.lang='pt-BR'; r.interimResults=true; r.continuous=false; r.maxAlternatives=1; let ouviu=false, comecou=false;
   r.onstart=()=>{ comecou=true; cmdVozLog('começou'); cmdVozAviso('Ouvindo… pode falar.', 'ok'); };
   r.onaudiostart=()=>cmdVozLog('áudio chegando'); r.onspeechstart=()=>{ ouviu=true; cmdVozLog('fala detectada'); };
   r.onresult=(e)=>{ ouviu=true; let fin='', mid=''; for(let k=e.resultIndex;k<e.results.length;k++){ const x=e.results[k]; if(x.isFinal) fin+=x[0].transcript; else mid+=x[0].transcript; }
-    const q=$id('cmdQ'); if(q){ q.value=(fin||mid).trim(); cmdGrow(); } if(typeof cmdHudOuve==='function') cmdHudOuve((fin||mid).trim()); if(fin.trim()){ cmdVozLog('entendeu '+fin.trim().length+' caracteres'); CMDV.vazias=0; CMDV.abortos=0; cmdVozAviso(''); if(q){ q.value=''; cmdGrow(); } cmdSay(fin.trim()); } };
+    const q=CMD.busy?null:$id('cmdQ'); if(q){ q.value=(fin||mid).trim(); cmdGrow(); } if(typeof cmdHudOuve==='function') cmdHudOuve((fin||mid).trim()); if(fin.trim()){ cmdVozLog('entendeu '+fin.trim().length+' caracteres'); CMDV.vazias=0; CMDV.abortos=0; cmdVozAviso(''); if(q){ q.value=''; cmdGrow(); }
+      // trabalhando: conversa de fundo não vira pedido nem aviso — só o que interrompe ou responde um cartão passa
+      if(CMD.busy && !(typeof CMDAG!=='undefined' && CMDAG.espera && !CMDAG.espera.done) && !(typeof cmdVivoPara==='function' && cmdVivoPara(fin))) return;
+      cmdSay(fin.trim()); } };
   r.onerror=(e)=>{ CMDV.live=false; const k=String(e&&e.error||''); cmdVozLog('erro '+k+(e&&e.message?' · '+String(e.message).slice(0,120):''));
-    if(k==='no-speech'){ CMDV.vazias=(CMDV.vazias||0)+1; cmdVozAviso(CMDV.vazias>=3?'Não estou ouvindo nada. Confira se o microfone certo está escolhido em Ajustes do Sistema › Som › Entrada.':'Não ouvi nada — pode falar.', CMDV.vazias>=3?'warn':''); }
+    if(k==='no-speech' && CMD.busy){ /* trabalhando: silêncio é o esperado */ }
+    else if(k==='no-speech'){ CMDV.vazias=(CMDV.vazias||0)+1; cmdVozAviso(CMDV.vazias>=3?'Não estou ouvindo nada. Confira se o microfone certo está escolhido em Ajustes do Sistema › Som › Entrada.':'Não ouvi nada — pode falar.', CMDV.vazias>=3?'warn':''); }
     // o macOS com Siri/Ditado desligados devolve "aborted" com esta mensagem — não é uma parada minha: sem o Ditado não há fala → texto
     else if(/dictation|siri/i.test(String((e&&e.message)||''))){ CMDV.fatal=true; CMDV.on=false; cmdVozCala();
       cmdVozAviso('O Ditado do macOS está desligado, e é ele que transforma a sua fala em texto. Ligue em Ajustes do Sistema › Teclado › Ditado (ou ative a Siri) e clique no microfone de novo.', 'warn'); }
@@ -1288,7 +1293,7 @@ async function cmdCodigo(text){
   CMD.busy=false; CMD.stopping=false; cmdPaint(true);
 }
 async function cmdSay(text, modo, atts){ const soIA=modo===true, chip=modo==='chip'; atts=(atts||[]).filter(Boolean);
-  text=String(text||'').trim(); if(!text) return; if(typeof cmdAgDecide==='function' && cmdAgDecide(text)) return; if(CMD.busy){ toast('espere a resposta — ou pare','warn'); return; }
+  text=String(text||'').trim(); if(!text) return; if(typeof cmdAgDecide==='function' && cmdAgDecide(text)) return; if(CMD.busy){ if(typeof cmdVivoPara==='function' && cmdVivoPara(text)){ const st=$id('cmdStop'); if(st) st.click(); return; } toast('espere a resposta — ou pare','warn'); return; }
   cmdMsgs().push(atts.length?{ r:'you', text, atts }:{ r:'you', text }); cmdPaint(true);
   // anexos: a cópia vai pra pasta do agente e o bloco segue junto do pedido (só nesta mensagem)
   CMD.turnoBloco=''; if(atts.length && typeof cmdAnexosTurno==='function'){ CMD.busy=true; cmdPaint(true); try{ CMD.turnoBloco=await cmdAnexosTurno(atts); }finally{ CMD.busy=false; } }
@@ -1309,6 +1314,8 @@ async function cmdSay(text, modo, atts){ const soIA=modo===true, chip=modo==='ch
   // texto DIGITADO nunca é adivinhado por palavra (12/11: "o que falta pra começar as provas?" virou "provas" e foi pra outra tarefa).
   // Só o botão de sugestão — uma frase fixa, de sentido conhecido — responde na hora.
   if(chip){ const it=cmdResolve(text); if(it.k && it.k!=='ia' && await cmdDo(it)) return; }
+  // AO VIVO (15/12, 89-comando-vivo): pedido curto de ler/navegar sai numa chamada enxuta (ou na hora); o resto segue pro agente
+  if(typeof cmdVivo==='function'){ let feito=false; try{ feito=await cmdVivo(text, atts.length>0); }catch(e){ console.warn('comando ao vivo', e); CMD.busy=false; } if(feito) return; }
   if(typeof cmdAgente==='function' && lsGet('cmdmotor')!=='plano'){ const ok=await cmdAgente(text); if(ok!==false) return; }
   return cmdPlanejar(text, atts.length?{ bloco:attPromptBlock(atts) }:undefined);
 }
@@ -1337,6 +1344,6 @@ if(typeof VIEW_META!=='undefined'){ VIEW_META.comando={ title:'Comando', icon:(t
 if(typeof viewOpen==='function' && !viewOpen.__cmd){ const vo=viewOpen; viewOpen=function(kind){ if(kind==='comando') return cmdOpen(); return vo.apply(this, arguments); }; viewOpen.__cmd=true; }
 if(typeof SEM_NAV!=='undefined') SEM_NAV.comando='comandoBtn';
 bindClick('comandoBtn', ()=>openTab('comando'));
-if(typeof render==='function' && !render.__cmd){ const r0=render; render=function(){ const out=r0.apply(this, arguments); try{ cmdWatch(); cmdWatchOutros(); if(cmdAtiva()){ if(CMD.unread){ CMD.unread=0; cmdBadge(); } if(CMD.sel) cmdHistLoad(CMD.sel); cmdPaint(); } else if(CMDV.on) cmdVoiceToggle(); }catch(e){ console.warn('comando render', e); } return out; }; render.__cmd=true; }
+if(typeof render==='function' && !render.__cmd){ const r0=render; render=function(){ const out=r0.apply(this, arguments); try{ cmdWatch(); cmdWatchOutros(); if(cmdAtiva()){ if(CMD.unread){ CMD.unread=0; cmdBadge(); } if(CMD.sel) cmdHistLoad(CMD.sel); cmdPaint(); if(typeof cmdVivoPill==='function') cmdVivoPill(); } else if(CMDV.on){ if(typeof cmdVivoFora==='function') cmdVivoFora(); else cmdVoiceToggle(); } }catch(e){ console.warn('comando render', e); } return out; }; render.__cmd=true; }
 document.addEventListener('keydown', e=>{ if((e.metaKey||e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='j'){ e.preventDefault(); openTab('comando'); } });
 window.cmdOpen=cmdOpen;
