@@ -101,6 +101,18 @@ try{
     const img=await until(()=>[...document.querySelectorAll('.cvdoc img, .cvpb img')].find(i=>i.naturalWidth>0), 12000);
     await ok('abrir imagem: a imagem carrega dentro do app, sem aviso de erro', !!img && !document.querySelector('.toast.warn, .toast.err, .toast.bad'), (img?img.naturalWidth+'px':'sem <img> carregada')+' · avisos='+[...document.querySelectorAll('.toast')].map(t=>t.textContent.slice(0,50)).join(' | ')); await sleep(400); await R('SHOT abrir-imagem'); await sleep(900);
     openTab('comando'); await until(()=>document.getElementById('cmdQ'), 15000); await sleep(500); }
+  // voz Ultron: sem chave cadastrada, pede a chave e, se a pessoa dispensar, fala com o efeito sobre a voz do macOS
+  { const orig=cmdVoiceListen, antes=lsGet('cmdvozfx')||'natural'; cmdVoiceListen=()=>{}; CMDV.on=true; CMDV.fxFalhou=false; CMDV.neuralAte=0; cmdVozPaint();
+    try{ const sel=$id('cmdVozFx'); sel.value='ultron'; sel.dispatchEvent(new Event('change'));
+      const folha=await until(()=>document.querySelector('.sfsheet [data-sh-in][type=password]'), 6000), tx=(document.querySelector('.sfsheet')||{}).textContent||'';
+      await ok('voz Ultron: escolher sem chave pede a chave e avisa que o texto sai da máquina', !!folha && /passa a ir pra Microsoft/.test(tx), tx.slice(0,160)); await R('SHOT voz-ultron-chave'); await sleep(900);
+      const no=document.querySelector('.sfsheet [data-sh-no]'); if(no) no.click();
+      const tocou=await until(()=>!!CMDV.src, 12000), b=tocou&&CMDV.src.buffer.getChannelData(0); let pico=0; if(b) for(const v of b) pico=Math.max(pico, Math.abs(v));
+      await ok('voz Ultron: sem chave, o efeito toca sobre a voz do macOS', !!tocou && Math.abs(pico-0.9)<0.01 && Math.abs(CMDV.src.playbackRate.value-0.84)<0.01 && !document.querySelector('.toast.warn'), 'pico='+pico.toFixed(3)+' · escolha='+lsGet('cmdvozfx'));
+      await ok('voz Ultron: o seletor fica em Ultron e oferece trocar a chave', sel.value==='ultron' && !!sel.querySelector('option[value="ultron-chave"]'), sel.value);
+      let erro=''; try{ await invokeQuiet('comando_fala_neural',{ texto:'teste' }); }catch(e){ erro=String((e&&e.message)||e); }
+      await ok('voz Ultron: sem chave nada vai pra internet', /FALA_SEM_CHAVE/.test(erro), erro);
+    }finally{ cmdVozCala(); CMDV.on=false; CMDV.speaking=false; CMDV.neuralAte=0; lsSet('cmdvozfx', antes); cmdVoiceListen=orig; cmdVozPaint(); cmdVoicePaint(); } }
   // voz tratada: o app grava a fala com a voz do macOS, decodifica e toca pela cadeia de filtros (sem ligar o microfone)
   { let wav=''; try{ wav=await invokeQuiet('comando_fala',{ texto:'Teste da voz tratada.', voz:'', ritmo:190 }); }catch(e){ wav='ERRO '+String((e&&e.message)||e); }
     await ok('voz tratada: o app grava a fala do macOS em WAV', /^UklGR/.test(wav) && wav.length>20000, String(wav).slice(0,40)+' · '+String(wav).length);

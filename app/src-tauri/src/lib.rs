@@ -5123,6 +5123,7 @@ pub fn run() {
             comando_ponte_responder,
             comando_pagina_foto,
             comando_fala,
+            comando_fala_neural,
             comando_portavoz_stop,
             daily_digest,
             ai_daily,
@@ -5294,6 +5295,39 @@ mod cardume_hygiene_tests {
         assert_eq!(fala_voz_do_say(lista, "").as_deref(), Some("Luciana (Aprimorada)"));
         assert_eq!(fala_voz_do_say("Eddy (Português (Brasil)) pt_BR    # Olá\nLuciana             pt_BR    # Olá\n", "").as_deref(), Some("Luciana"));
         assert_eq!(fala_voz_do_say("Samantha            en_US    # Hello!\n", ""), None);
+    }
+
+    #[test]
+    fn fala_neural_so_no_endereco_oficial_e_chave_fora_do_argv() {
+        assert_eq!(fala_neural_url(" BrazilSouth ").as_deref(), Some("https://brazilsouth.tts.speech.microsoft.com/cognitiveservices/v1"));
+        for r in ["", "a", "evil.com/", "evil.com#", "brazil south", "x@y"] { assert_eq!(fala_neural_url(r), None, "{r}"); }
+        let x = fala_neural_ssml("a < b & \"c\"</voice>");
+        assert!(x.contains("a &lt; b &amp; &quot;c&quot;&lt;/voice&gt;") && x.matches("</voice>").count() == 1, "{x}");
+        assert_eq!(fala_neural_em("http://127.0.0.1:9/", "chave\nOutro: x", "oi").unwrap_err(), "FALA_CHAVE_RECUSADA");
+        let servidor = |status: &'static str, corpo: Vec<u8>| {
+            use std::io::{Read, Write};
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let porta = l.local_addr().unwrap().port();
+            let h = std::thread::spawn(move || {
+                let (mut s, _) = l.accept().unwrap();
+                let (mut buf, mut ch) = (Vec::new(), [0u8; 4096]);
+                loop { let n = s.read(&mut ch).unwrap(); if n == 0 { break; } buf.extend_from_slice(&ch[..n]); if String::from_utf8_lossy(&buf).contains("</speak>") { break; } }
+                let _ = s.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", corpo.len()).as_bytes());
+                let _ = s.write_all(&corpo);
+                String::from_utf8_lossy(&buf).to_string()
+            });
+            (format!("http://127.0.0.1:{porta}/v1"), h)
+        };
+        let mut wav = b"RIFF".to_vec(); wav.extend(vec![7u8; 4000]);
+        let (u, h) = servidor("200 OK", wav.clone());
+        assert_eq!(fala_neural_em(&u, "segredo-de-teste", "olá").unwrap(), wav);
+        let req = h.join().unwrap();
+        assert!(req.contains("Ocp-Apim-Subscription-Key: segredo-de-teste") && req.contains("riff-24khz-16bit-mono-pcm") && req.contains(FALA_NEURAL_VOZ) && req.contains("olá"), "{req}");
+        for (st, e) in [("401 Unauthorized", "FALA_CHAVE_RECUSADA"), ("429 Too Many Requests", "FALA_COTA"), ("500 Erro", "FALA_HTTP_500"), ("200 OK", "FALA_SEM_AUDIO")] {
+            let (u, h) = servidor(st, b"nada".to_vec());
+            assert_eq!(fala_neural_em(&u, "k", "oi").unwrap_err(), e); let _ = h.join();
+        }
+        assert_eq!(fala_neural_em("http://127.0.0.1:9/", "k", "oi").unwrap_err(), "FALA_SEM_REDE");
     }
 
     #[test]

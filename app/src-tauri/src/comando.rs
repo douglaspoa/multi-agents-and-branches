@@ -471,6 +471,50 @@ pub(crate) fn comando_fala(texto: String, voz: String, ritmo: u32) -> Result<Str
     Ok(base64_encode(&bytes))
 }
 
+/// VOZ NEURAL (15/12): o serviço OFICIAL de fala da Microsoft, com a chave da própria pessoa (cofre da conta). O texto da
+/// resposta SAI da máquina — por isso só roda quando ela escolhe a voz Ultron e cadastra a chave; sem chave, o app fala local.
+/// De propósito não usamos o endereço gratuito do navegador Edge: ele é travado pra outros programas.
+pub(crate) const FALA_NEURAL_VOZ: &str = "pt-BR-AntonioNeural";
+/// A região vira pedaço do endereço: só letras minúsculas e números, pra chave nunca ir pra outro servidor.
+pub(crate) fn fala_neural_url(regiao: &str) -> Option<String> {
+    let r = regiao.trim().to_lowercase();
+    if r.len() < 3 || r.len() > 30 || !r.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) { return None; }
+    Some(format!("https://{r}.tts.speech.microsoft.com/cognitiveservices/v1"))
+}
+/// Mesma receita de fala do Ultron: um pouco mais lenta e mais grave. O efeito metálico é do app (cmdVozUltron).
+pub(crate) fn fala_neural_ssml(texto: &str) -> String {
+    let t = texto.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;");
+    format!("<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='pt-BR'><voice name='{FALA_NEURAL_VOZ}'><prosody rate='-6%' pitch='-12Hz'>{t}</prosody></voice></speak>")
+}
+pub(crate) fn fala_neural_em(url: &str, chave: &str, texto: &str) -> Result<Vec<u8>, String> {
+    if chave.is_empty() || !chave.chars().all(|c| c.is_ascii_graphic()) { return Err("FALA_CHAVE_RECUSADA".into()); }
+    let mut files = ai_once::TmpFiles(vec![]);
+    let hdr = ai_once::tmp_private(&mut files, "fh", &format!("Ocp-Apim-Subscription-Key: {chave}\nContent-Type: application/ssml+xml\nX-Microsoft-OutputFormat: riff-24khz-16bit-mono-pcm\nUser-Agent: Starfork\n"))?;
+    let body = ai_once::tmp_private(&mut files, "fb", &fala_neural_ssml(texto))?;
+    let som = ai_once::tmp_private(&mut files, "fs", "")?;
+    let mut c = Command::new("curl");
+    c.args(ai_once::gateway_curl_args(url, &hdr, &body, 12)).arg("-o").arg(&som).args(["-w", "%{http_code}"]);
+    let out = output_timeout(c, 15).map_err(|_| "FALA_SEM_REDE".to_string())?;
+    let bytes = std::fs::read(&som).unwrap_or_default();
+    match String::from_utf8_lossy(&out.stdout).trim() {
+        "200" if out.status.success() && bytes.len() > 1000 && bytes.starts_with(b"RIFF") => Ok(bytes),
+        "200" => Err("FALA_SEM_AUDIO".into()),
+        "401" | "403" => Err("FALA_CHAVE_RECUSADA".into()),
+        "429" => Err("FALA_COTA".into()),
+        "" | "000" => Err("FALA_SEM_REDE".into()),
+        n => Err(format!("FALA_HTTP_{n}")),
+    }
+}
+#[tauri::command(async)]
+pub(crate) fn comando_fala_neural(texto: String) -> Result<String, String> {
+    let texto: String = texto.chars().map(|c| if c.is_control() { ' ' } else { c }).take(900).collect();
+    let texto = texto.trim();
+    if texto.is_empty() { return Err("sem texto pra falar".into()); }
+    let chave = llm_env_get("AZURE_SPEECH_KEY").filter(|k| !k.is_empty()).ok_or("FALA_SEM_CHAVE")?;
+    let url = fala_neural_url(&llm_env_get("AZURE_SPEECH_REGION").unwrap_or_default()).ok_or("FALA_SEM_CHAVE")?;
+    Ok(base64_encode(&fala_neural_em(&url, &chave, texto)?))
+}
+
 #[tauri::command(async)]
 pub(crate) fn comando_pagina_foto(state: State<AppState>, task_id: String, url: String) -> Result<PaginaFoto, String> {
     let url = url.trim().to_string();
