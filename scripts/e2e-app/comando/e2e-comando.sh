@@ -61,7 +61,8 @@ else echo "FALHA vigia: o relatório não foi parar no disco como combinado ($RM
 pkill -f "$E/engine/cli.mjs" 2>/dev/null || true
 echo "--- o que o APP mandou pra IA (um por pedido)"; cut -c1-260 "$E/stub.log"
 "$NODE" -e '
-const L=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").filter(Boolean).map(JSON.parse), Pl=L.filter(x=>!x.agente), Ag=L.filter(x=>x.agente);
+const L=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").filter(Boolean).map(JSON.parse), Pl=L.filter(x=>!x.agente&&!x.rapida), Ag=L.filter(x=>x.agente), Rp=L.filter(x=>x.rapida);
+console.log((Rp.length>=2&&Rp.every(x=>x.tools===""&&/haiku/.test(x.model)&&x.promptLen<12000&&x.refs>0)?"OK   ":"FALHA ")+"via rápida: "+Rp.length+" chamadas enxutas (sem ferramentas, modelo rápido, com a lista de tarefas) · maior pedido "+Math.max(0,...Rp.map(x=>x.promptLen)));
 const ruim=Pl.filter(x=>!x.temPedido||!x.temRegras||!x.temFormato||x.sysLen>=40000||x.promptLen>40000);
 console.log((Pl.length>=5&&!ruim.length?"OK   ":"FALHA ")+"planejador: o pedido e as regras chegaram inteiros nas "+Pl.length+" chamadas · regras "+Math.max(0,...Pl.map(x=>x.sysLen))+" de 40000 · maior pedido "+Math.max(0,...Pl.map(x=>x.promptLen))+" de 40000");
 const ruimA=Ag.filter(x=>!x.temContexto||!x.sysOk||!x.acoesOk||!/mcp__starfork__agir/.test(x.allowed||"")||!/mcp__starfork__olhar_pagina/.test(x.allowed||""));

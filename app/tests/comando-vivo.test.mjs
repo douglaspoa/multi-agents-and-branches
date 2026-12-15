@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
 const JS = read('js/89-comando-vivo.js'), CMD = read('js/89-comando.js'), HTML = read('index.html'), CSS = read('css/99-comando.css');
 const V = new Function(JS.slice(JS.indexOf('// @vivo-puro-inicio'), JS.indexOf('// @vivo-puro-fim'))
-  + '\nreturn { CMD_VIVO_K, CMD_VIVO_SYS, cmdVivoCabe, cmdVivoInstante, cmdVivoPrompt, cmdVivoParse, cmdVivoPara, cmdVivoEsc, cmdVivoRotulo };')();
+  + '\nreturn { CMD_VIVO_K, CMD_VIVO_SYS, cmdVivoCabe, cmdVivoRespondendo, cmdVivoInstante, cmdVivoPrompt, cmdVivoParse, cmdVivoPara, cmdVivoEsc, cmdVivoRotulo };')();
 const REFS = [{ id: 't1', ref: 'LW-10', code: 'LW-10', title: 'Ajustar o frete' }, { id: 't2', ref: 'LW-11', code: 'LW-11', title: 'Tela de login' }, { id: 't3', ref: 'T1', code: '', title: 'Sem issue' }];
 const EPICS = [{ id: 'e1', name: 'Checkout novo' }, { id: 'e2', name: 'Checkout antigo' }];
 
@@ -35,6 +35,11 @@ test('via rápida: só tenta em pedido curto, de uma linha, sem anexo e sem barr
   assert.equal(V.cmdVivoCabe('abre a tarefa do login'), true);
   assert.equal(V.cmdVivoCabe('abre a tarefa do login', true), false);
   assert.equal(V.cmdVivoCabe('/encerrar @LW-10'), false);
+  for (const curta of ['sim', 'pode ser', 'obrigado']) assert.equal(V.cmdVivoCabe(curta), false, curta); // resposta de conversa: direto pro agente
+  assert.equal(V.cmdVivoCabe('a do login mesmo', false, true), false); // está respondendo uma pergunta do Comando
+  assert.equal(V.cmdVivoRespondendo([{ r: 'you', text: 'oi' }, { r: 'bot', text: 'Qual delas, a **LW-10** ou a LW-11?' }, { r: 'sys', text: 'parado' }]), true);
+  assert.equal(V.cmdVivoRespondendo([{ r: 'bot', text: 'Abri a Central.' }]), false);
+  assert.equal(V.cmdVivoRespondendo([{ r: 'bot', text: 'Quer ver?' }, { r: 'you', text: 'outra coisa' }]), false);
   assert.equal(V.cmdVivoCabe('linha um\nlinha dois'), false);
   assert.equal(V.cmdVivoCabe('quero que você olhe todas as tarefas do épico e me diga qual delas está mais atrasada e por quê'), false);
 });

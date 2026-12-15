@@ -28,8 +28,11 @@ const CMD_VIVO_SYS='Você é a via rápida do Starfork (app que coordena tarefas
   +'REGRAS: use só refs que estão em TAREFAS. Pedido que cria, muda, escreve, instrui um agente, aprova, encerra, tem mais de um passo, é pergunta aberta ou deixa QUALQUER dúvida sobre qual tarefa: {"k":"agente"}.\n'
   +'FORMATO: {"k":"<ação>","alvo":"<alvo>"} ou {"k":"aba","alvo":"<ref>","aba":"<aba>"} ou {"k":"agente"}';
 const cmdVivoN=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
-/** Vale tentar a via rápida? Curto, de uma linha, sem anexo e sem ser comando de barra. Puro. */
-function cmdVivoCabe(text, temAnexo){ const s=String(text||'').trim(); if(!s || temAnexo || /^\//.test(s) || /\n/.test(s) || s.length>140) return false; return s.split(/\s+/).length<=14; }
+/** Vale tentar a via rápida? Curto, de uma linha, sem anexo e sem ser comando de barra. Resposta a uma pergunta do
+ *  Comando ("sim", "a segunda", "pode ser") é conversa: vai direto pro agente, que sabe o que perguntou. Puro. */
+function cmdVivoCabe(text, temAnexo, respondendo){ const s=String(text||'').trim(); if(!s || temAnexo || respondendo || /^\//.test(s) || /\n/.test(s) || s.length>140) return false; const n=s.split(/\s+/).length; return n>=3 && n<=14; }
+/** A última fala do Comando terminou em pergunta? ms = mensagens ANTES do pedido de agora. Puro. */
+function cmdVivoRespondendo(ms){ for(let i=(ms||[]).length-1;i>=0;i--){ const m=ms[i]; if(!m || m.r==='sys') continue; if(m.r==='you') return false; return /\?\s*$/.test(String(m.text||'').replace(/[*_`]/g,'').trim()); } return false; }
 /** Sai NA HORA, sem IA: só navegação, em frase direta e curta, com o CÓDIGO da tarefa dito (título parecido não vale) ou o nome exato da tela. Puro. */
 function cmdVivoInstante(text, it, direto){ if(!it || !direto) return null; const s=cmdVivoN(text); if(s.split(' ').length>5) return null;
   if(it.k==='tela' && it.tela) return { k:'tela', tela:it.tela };
@@ -68,7 +71,7 @@ const CMD_VIVO_TELA_TX={ flow:'Central', meu:'Meu trabalho', semana:'Semana', en
 const CMD_VIVO_NAV={ aprovar:'aprovarBtn', nova:'newTaskBtn' }; // a Central é uma aba fixa, sem botão na lateral: o foco aparece solto
 
 /** FOCO NA TELA: marca o elemento onde o Comando vai mexer e diz o que está fazendo. Resolve true (seguir) ou false (a pessoa apertou Esc). */
-function cmdMostra(el, rotulo){
+function cmdMostra(el, rotulo, dura){
   cmdMostraFim();
   const parado=window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let r=null; try{ if(el && el.isConnected && el.getClientRects().length){ el.scrollIntoView({ block:'nearest', inline:'nearest' }); r=el.getBoundingClientRect(); } }catch(_){ r=null; }
@@ -81,7 +84,7 @@ function cmdMostra(el, rotulo){
     const onKey=(e)=>{ if(e.key==='Escape'){ e.stopPropagation(); acaba(false); } }, onMouse=()=>acaba(true); // clicou: a pessoa assumiu, o foco sai da frente
     const F={ acaba }; CMDVV.foco=F;
     document.addEventListener('keydown', onKey, true); document.addEventListener('mousedown', onMouse, true);
-    const t=setTimeout(()=>acaba(true), r?(parado?350:650):(parado?250:450));
+    const t=setTimeout(()=>acaba(true), dura||(r?(parado?350:650):(parado?250:450)));
   });
 }
 function cmdMostraFim(){ const f=CMDVV.foco; if(f) f.acaba(true); }
@@ -120,8 +123,9 @@ async function cmdVivo(text, temAnexo){
   let it0=null, direto=false; try{ it0=cmdResolve(text); direto=cmdDireto(text); }catch(_){ }
   const inst=cmdVivoInstante(text, it0, direto);
   if(inst){ cmdLog({ via:'instante', pedido:text, ms:0, k:inst.k }); return cmdVivoFaz(inst); }
-  if(!cmdVivoCabe(text, temAnexo)) return false;
-  const ms=cmdMsgs(), m={ r:'bot', k:'agente', ag:true, state:'wait', text:'', agora:'entendendo…', acts:[], t0:Date.now() };
+  const ms=cmdMsgs();
+  if(!cmdVivoCabe(text, temAnexo, cmdVivoRespondendo(ms.slice(0,-1)))) return false; // o último item é o pedido de agora
+  const m={ r:'bot', k:'agente', ag:true, state:'wait', text:'', agora:'entendendo…', acts:[], t0:Date.now() };
   const refs=cmdRefs().map(r=>{ const t=cmdTaskAny(r.id); let st=''; try{ st=t?stLabel(taskSt(t)):''; }catch(_){ } return { id:r.id, ref:r.ref, code:r.code, title:r.title, st }; });
   const epics=cmdEpics(); let foco=''; { const ft=CMD.sel?refs.find(r=>r.id===CMD.sel):null; if(ft) foco=ft.ref; }
   CMD.busy=true; CMD.stopping=false; CMDVV.msg=m; ms.push(m); cmdPaint(true);
