@@ -35,7 +35,7 @@ fi
 : > "$E/report.txt"; : > "$E/stub.log"
 mkdir -p "$E/site"; printf '<html><body><h1>Pedidos</h1><button id="exp">Exportar CSV</button><script>document.body.insertAdjacentHTML("beforeend","<p id=js>renderizado por JS</p>")</script></body></html>' > "$E/site/pedidos.html"
 ( cd "$E/site" && exec /usr/bin/python3 -m http.server 4191 --bind 127.0.0.1 >/dev/null 2>&1 ) & SITE=$!
-CARDUME_REPO="$E/repo" CARDUME_CLI="$E/engine/cli.mjs" CARDUME_NODE="$NODE" STARFORK_E2E_SCRIPT="$HC/driver.js" STARFORK_E2E_REPORT="$E/report.txt" "$APP" > "$E/app.log" 2>&1 &
+CARDUME_REPO="$E/repo" CARDUME_CLI="$E/engine/cli.mjs" CARDUME_NODE="$NODE" STARFORK_E2E_SCRIPT="${E2E_DRIVER:-$HC/driver.js}" STARFORK_E2E_REPORT="$E/report.txt" "$APP" > "$E/app.log" 2>&1 &
 APID=$!; seen=0; t0=$(date +%s)
 while :; do
   n=$(wc -l < "$E/report.txt")
