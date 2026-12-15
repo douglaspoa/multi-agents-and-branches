@@ -570,6 +570,7 @@ function meuDetHtml(r){
   </section>`;
 }
 function meuHtml(){
+  if(typeof mpAtivo==='function' && mpAtivo()) return mpHtml(); // 77-meu-projetos: um card por projeto (a lista abaixo é a vista "Lista")
   const M=meuModelo(); meuEvAtual=M.cv;
   if(!M.abas.some(a=>a.k===meuTab)) meuTab='voce';
   // buscando e a aba atual não tem nada: vai pra primeira que tem
@@ -590,7 +591,7 @@ function meuHtml(){
       <button type="button" class="meuask" data-meunova="1" aria-label="Nova demanda — diga o que precisa ser feito">${semIc('spark')}<span>O que vamos construir agora?</span><kbd>⌘N</kbd></button></header>
     <div class="meugrid">
       <section class="meulist" aria-label="minhas tarefas">
-        <div class="meubar"><div class="meutabs" role="tablist" aria-label="etapas">${M.abas.map(a=>`<button type="button" role="tab" data-meutab="${a.k}" aria-selected="${a.k===meuTab}"><i class="d d-${a.k}" aria-hidden="true"></i>${esc(a.l)}<span class="c">${a.n}</span></button>`).join('')}</div>
+        <div class="meubar">${typeof mpVistaHtml==='function'?mpVistaHtml():''}<div class="meutabs" role="tablist" aria-label="etapas">${M.abas.map(a=>`<button type="button" role="tab" data-meutab="${a.k}" aria-selected="${a.k===meuTab}"><i class="d d-${a.k}" aria-hidden="true"></i>${esc(a.l)}<span class="c">${a.n}</span></button>`).join('')}</div>
           <label class="meuq">${semIc('search')}<input id="meuQ" type="search" placeholder="Buscar tarefa, código ou issue" value="${escA(meuQ)}" aria-label="buscar nas minhas tarefas" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label></div>
         <div class="mcvs" role="listbox" aria-label="${escA((M.abas.find(a=>a.k===meuTab)||{}).l||'')}">${list.length?list.map(meuLinhaHtml).join(''):`<div class="mev-vazio">${semIc('check')} ${esc(meuQ?'Nada com “'+meuQ+'”.':vazio[meuTab]||'Nada aqui.')}</div>`}</div>
       </section>
@@ -600,9 +601,10 @@ function meuHtml(){
 function meuRowOf(k){ return meuModelo().all.find(r=>r.k===k)||null; }
 // a tarefa da linha SELECIONADA (o que A/P/E/espaço do 80-aprovar usam) — crítica 05/11 P0: os atalhos liam outra
 // seleção (AP.meuSel, a 1ª da lista) e o A aprovava uma tarefa que não era a que estava na tela
-function meuSelId(){ const r=meuSel?meuRowOf(meuSel):null; if(!r) return ''; return (r.cv&&r.cv.tid)||(r.x.local&&r.x.local.id)||''; }
+function meuSelId(){ if(typeof mpAtivo==='function' && mpAtivo()) return ''; /* por projeto não há linha selecionada: A/P/E não agem numa tarefa que não está na tela */ const r=meuSel?meuRowOf(meuSel):null; if(!r) return ''; return (r.cv&&r.cv.tid)||(r.x.local&&r.x.local.id)||''; }
 window.meuSelId=meuSelId;
 function meuWire(pg){
+  if(typeof mpWire==='function') mpWire(pg);
   const q=pg.querySelector('#meuQ');
   if(q){ q.oninput=()=>{ meuQ=q.value; semPaint('meu'); };
     q.onkeydown=e=>{ if(e.key==='Escape' && meuQ){ e.preventDefault(); meuQ=''; semPaint('meu'); } else if(e.key==='ArrowDown'){ e.preventDefault(); const f=pg.querySelector('.mcv'); if(f) f.focus(); } }; }

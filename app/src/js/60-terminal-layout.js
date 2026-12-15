@@ -338,7 +338,7 @@ function tlBudgetHtml(t){
 }
 /** O HTML da coluna da tarefa em modo terminal (renderWorkspace chama; o composer vem pronto de lá). */
 function tlChatHtml(t, composer){
-  return `<div class="tlwrap" data-tlwrap="${escA(t.id)}"><div class="tlcol${typeof tiCompOn==='function'&&!tiCompOn(t)?' ti-nocomp':''}"><div class="tltermbar" id="tlBar">${tlBarHtml(t)}</div>${termSlotHtml(t)}<div id="tlBudget">${tlBudgetHtml(t)}</div>${typeof tiDockHtml==='function'?tiDockHtml(t):''}${composer}</div><div class="tlside" id="tlSide">${tlSideHtml(t)}</div></div>`;
+  return `<div class="tlwrap" data-tlwrap="${escA(t.id)}"><div class="tlcol${typeof tiCompOn==='function'&&!tiCompOn(t)?' ti-nocomp':''}"><div class="tltermbar" id="tlBar">${tlBarHtml(t)}</div>${typeof agFaixaSlot==='function'?agFaixaSlot(t):''}${termSlotHtml(t)}<div id="tlBudget">${tlBudgetHtml(t)}</div>${typeof tiDockHtml==='function'?tiDockHtml(t):''}${composer}</div><div class="tlside" id="tlSide">${tlSideHtml(t)}</div></div>`;
 }
 /** Depois do innerHTML: liga o painel, mede a largura e põe a folha (se houver pergunta). */
 function tlWire(t, grab, termFocus){
@@ -406,6 +406,7 @@ function tlLivePaint(t){
   tlSidePaint(t);
   tlAskPaint(t);
   if(typeof tiLivePaint==='function') tiLivePaint(t);
+  if(typeof agFaixaPaint==='function'){ agFaixaPaint(t); agFaixaBusca(); } // 77-meu-projetos: a corrida dos sub-agentes desta sessão
 }
 
 // ---------------------------------------------------------------- folha de pergunta

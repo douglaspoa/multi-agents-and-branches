@@ -53,6 +53,8 @@ mod comando;
 use comando::*;
 mod tarefas;
 use tarefas::*;
+mod painel;
+use painel::*;
 mod snapshot;
 use snapshot::*;
 mod skills;
@@ -5003,6 +5005,8 @@ pub fn run() {
             import_skill_md,
             git_skills,
             list_all_tasks,
+            painel_progresso,
+            painel_agentes,
             list_done_tasks,
             read_settings,
             write_setting,
