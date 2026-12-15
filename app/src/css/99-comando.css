@@ -354,7 +354,7 @@ button.cmdrad-r:hover{background:var(--surface-2)}
 .cmdbar.cmdbox #cmdQ.dropping{outline:2px dashed var(--accent);outline-offset:4px;border-radius:8px}
 .cmdbar.cmdbox .cmdpend{max-width:none;margin:0;padding:0 2px}
 .cmdbox-row{display:flex;gap:6px;align-items:center;min-width:0}
-.cmdbox-row .cmdvoz{flex:0 1 150px;min-width:0;height:30px;min-height:30px;padding:0 6px;font-size:var(--fs-sm)}
+.cmdbox-row .cmdvoz{flex:0 1 150px;min-width:0;height:30px;min-height:30px;padding:0 20px 0 8px;font-size:var(--fs-sm);line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmdbox-row .cmdvozfx{flex:0 1 118px}
 .cmdbox-row .cmdclip{width:30px;height:30px}
 .cmdbox-sp{flex:1;min-width:0}

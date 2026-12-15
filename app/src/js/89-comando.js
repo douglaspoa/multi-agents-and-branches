@@ -951,7 +951,7 @@ function cmdVozNeuralAviso(m){ const t=/FALA_CHAVE_RECUSADA/.test(m)?'A Microsof
   if(!t || CMDV.neuralAviso===t) return; CMDV.neuralAviso=t; toast(t+' Sigo com o efeito sobre a voz do macOS.','warn'); }
 /** Cadastra a chave da voz Ultron no cofre da conta. Cancelar não muda nada: o efeito continua sobre a voz do macOS. */
 async function cmdVozUltronChave(){
-  const chave=await sheetAsk({ title:'Voz Ultron: chave da Microsoft', text:'Com a chave do serviço de fala da Microsoft (Azure › Speech), a voz fica igual à amostra. O texto das respostas faladas passa a ir pra Microsoft. Sem a chave, o efeito vai sobre a voz do macOS e nada sai do computador.', field:{ type:'password', placeholder:'chave do recurso Speech' }, ok:'continuar', cancel:'usar sem chave' });
+  const chave=await sheetAsk({ title:'Voz Ultron: chave da Microsoft', text:'Com a chave do serviço de fala da Microsoft (Azure › Speech), a voz é a neural, bem mais natural. O texto das respostas faladas passa a ir pra Microsoft. Sem a chave, o efeito vai sobre a voz do macOS e nada sai do computador.', field:{ type:'password', placeholder:'chave do recurso Speech' }, ok:'continuar', cancel:'usar sem chave' });
   if(!chave) return false;
   const reg=await sheetAsk({ title:'Região do recurso', text:'Está ao lado da chave, na página do recurso.', field:{ placeholder:'ex.: brazilsouth' }, ok:'guardar' }); if(!reg) return false;
   if(!/^[a-z0-9]{3,30}$/i.test(reg.trim())){ toast('A região é uma palavra só, como brazilsouth. Não guardei nada.','warn'); return false; }
