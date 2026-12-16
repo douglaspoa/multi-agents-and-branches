@@ -140,8 +140,8 @@ test('mesmas regras dos dois lados: extensões de mídia (app) ≡ proofKind (mo
   const ext = (re) => re.match(/\(([a-z?|]+)\)\$/)[1];
   assert.equal(ext(motor.match(/if \(\/\\\.(\([^)]+\)\$)\/\.test\(n\)\) return "img"/)[0].replace(/^.*?\\\./, '')), 'png|jpe?g|gif|webp');
   const media = src.match(/PROVAS_MEDIA=\/\\\.\(([^)]+)\)\$\/i/)[1];
-  assert.equal(media, 'png|jpe?g|gif|webp|mp4|mov');
-  assert.match(motor, /\/\\\.\(mp4\|mov\)\$\/\.test\(n\)\) return "video"/);
+  assert.equal(media, 'png|jpe?g|gif|webp|mp4|mov|webm');
+  assert.match(motor, /\/\\\.\(mp4\|mov\|webm\)\$\/\.test\(n\)\) return "video"/);
   assert.match(motor, /PROVAS_SETTING_KEY = "starfork\.provasNoPr"/);
   assert.match(rustDoApp(), /const PROVAS_SETTING_KEY: &str = "starfork\.provasNoPr";/);
 });

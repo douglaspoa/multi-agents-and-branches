@@ -83,7 +83,7 @@ function nvSummaryHtml(sels){
   return `<div class="nvsum" title="elementos escolhidos na prévia (seletor, HTML, estilos e print foram junto pro agente)"><span class="nvsum-ic">◎</span>${sels.length===1?'1 elemento':sels.length+' elementos'} da prévia: ${sels.slice(0,4).map(s=>`<code>${esc(String(s).slice(0,60))}</code>`).join(' ')}${sels.length>4?' …':''}</div>`;
 }
 // barra + palco + painel (HTML estático da Prévia; o que muda depois é pintado por nvPaint)
-function nvTabHtml(st){
+function nvTabHtml(st, taskId){
   const vp=NV_VP[st.vp]?st.vp:'desktop';
   const vpBtns=Object.keys(NV_VP).map(k=>`<button type="button" class="${k===vp?'on':''}" data-nvvp="${k}" title="${escA(NV_VP[k].label+(NV_VP[k].w?' — '+NV_VP[k].w+' px de largura':' — largura toda'))}">${esc(NV_VP[k].label)}</button>`).join('');
   // F0 (canvas): tudo por data-nv dentro da RAIZ do painel — dois painéis de prévia (duas demandas) convivem sem
@@ -97,6 +97,7 @@ function nvTabHtml(st){
       <span class="nvvp" role="group" aria-label="tamanho da tela">${vpBtns}</span>
       <button type="button" class="btn sm nvpick${st.picking?' on':''}" data-nv="pick" aria-pressed="${st.picking?'true':'false'}" title="modo design: passe o mouse e clique nos elementos da página pra mandar pro agente (Esc sai)">⌖ mira</button>
       <button type="button" class="btn sm nvic" data-nv="shot" title="tirar print da prévia — salva nos artefatos da tarefa (vale como prova)" aria-label="tirar print">${IC.camera}</button>
+      ${typeof pvBtnHtml==='function' && taskId?pvBtnHtml('nv:'+taskId, 'btn sm'):''}
       <button type="button" class="btn sm nvic" data-nv="ext" title="abrir no navegador" aria-label="abrir no navegador">${IC.extlink}</button>
     </div>
     <div class="nvstage" data-nv="stage"><div class="nvframewrap" data-nv="wrap" style="${NV_VP[vp].w?'width:'+NV_VP[vp].w+'px':'width:100%'}"><div class="nvmsg" data-nv="msg"></div></div></div>
@@ -165,7 +166,7 @@ function nvRender(taskId, el, opts){
   if(fresh){
     // o iframe antigo saiu do DOM junto com o painel anterior: solta a vaga no gerente (não conta webview morta)
     if(st.frame && !st.frame.isConnected) nvUnmount(taskId);
-    el.innerHTML=nvTabHtml(st); el.dataset.nv=taskId;
+    el.innerHTML=nvTabHtml(st, taskId); el.dataset.nv=taskId;
     st.frame=null; nvWire(taskId);
     // proxy de antes (o servidor pode ter caído desde então): confere a saúde de novo antes de remontar — nunca branco
     if(st.proxy && !st.frozen){ if(st.addr && nvIsLocalUrl(st.addr) && !st.noWatch) nvGo(taskId, st.addr, true); else nvMount(taskId); } else if(st.addr && !st.proxy) nvGo(taskId, st.addr);
@@ -220,6 +221,7 @@ function nvPaint(taskId){
   const pk=nvQ(st, 'picks'); if(pk){ const h=nvPicksHtml(st.picks); if(pk.__html!==h){ pk.__html=h; pk.innerHTML=h; } }
   const sb=nvQ(st, 'send'); if(sb){ sb.disabled=!st.picks.length||st.sending; sb.textContent=st.sending?'mandando…':'mandar pra tarefa'; }
   const sh=nvQ(st, 'shot'); if(sh) sh.disabled=!st.frame;
+  if(typeof pvPinta==='function') pvPinta(); // barra refeita no meio de uma gravação: o botão volta como "parar"
   if(st.opening) nvSetMsg(st, '<div class="nvempty"><span class="spin"></span> abrindo '+esc(st.addr||'')+'…</div>');
   else if(st.proofs) nvSetMsg(st, nvProofsHtml(taskId));
   else if(st.health) nvSetMsg(st, nvHealthHtml(st.health, st.addr, { proofs:nvProofImgs(taskId).length }));

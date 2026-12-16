@@ -7,7 +7,7 @@
 // o relatório volta pra lista de nomes e diz "não consegui anexar as provas (motivo)".
 // Limpeza: integrar/fechar a tarefa NÃO apaga as provas — o PR mergeado continua mostrando as imagens.
 // @provas-puro-inicio (testado em app/tests/provas-pr.test.mjs — sem DOM)
-const PROVAS_MEDIA=/\.(png|jpe?g|gif|webp|mp4|mov)$/i;
+const PROVAS_MEDIA=/\.(png|jpe?g|gif|webp|mp4|mov|webm)$/i;
 // assinatura das provas que existem agora (requisito provado + arquivo de imagem/vídeo): mudou → sobe de novo
 function provasSigOf(rows){ return (rows||[]).filter(r=>r.st==='ok').flatMap(r=>r.evidence||[]).map(String).filter(e=>PROVAS_MEDIA.test(e)).sort().join('|'); }
 function provasAskText(vis){

@@ -34,6 +34,7 @@ if [ -n "$WT3" ]; then
 fi
 : > "$E/report.txt"; : > "$E/stub.log"
 mkdir -p "$E/site"; printf '<html><body><h1>Pedidos</h1><button id="exp">Exportar CSV</button><script>document.body.insertAdjacentHTML("beforeend","<p id=js>renderizado por JS</p>")</script></body></html>' > "$E/site/pedidos.html"
+printf '<html><body style="margin:0;font:700 80px sans-serif;background:#fff"><p id="n">0</p><script>let n=0;setInterval(()=>{n++;document.getElementById("n").textContent=n;document.body.style.background=n%%2?"#ffd166":"#06d6a0"},500)</script></body></html>' > "$E/site/animado.html"
 ( cd "$E/site" && exec /usr/bin/python3 -m http.server 4191 --bind 127.0.0.1 >/dev/null 2>&1 ) & SITE=$!
 CARDUME_REPO="$E/repo" CARDUME_CLI="$E/engine/cli.mjs" CARDUME_NODE="$NODE" STARFORK_E2E_SCRIPT="${E2E_DRIVER:-$HC/driver.js}" STARFORK_E2E_REPORT="$E/report.txt" "$APP" > "$E/app.log" 2>&1 &
 APID=$!; seen=0; t0=$(date +%s)

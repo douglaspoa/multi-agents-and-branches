@@ -4474,6 +4474,32 @@ async fn web_snapshot(app: tauri::AppHandle, state: State<'_, AppState>, task_id
     save_snapshot(&state, &task_id, png, &dest, name)
 }
 
+/// Um quadro do vídeo da prova (JPEG em base64): o pedaço da janela (Prévia) ou o Navegador da aba (`label`).
+#[tauri::command]
+async fn prova_quadro(app: tauri::AppHandle, rect: Option<navegador::SnapRect>, label: Option<String>) -> Result<String, String> {
+    let jpg = match (label, rect) {
+        (Some(l), _) => navexterno::snapshot_fmt(&app, &l, true).await?,
+        (None, Some(r)) => navegador::snapshot_fmt(&app, r, true).await?,
+        _ => return Err("nada pra gravar".into()),
+    };
+    Ok(base64_encode(&jpg))
+}
+
+/// O vídeo pronto → `.cardume/artifacts/browser-<n>.mp4` da worktree: entra nas provas igual ao print.
+#[tauri::command(async)]
+fn prova_video_salva(state: State<'_, AppState>, task_id: String, dados: String) -> Result<serde_json::Value, String> {
+    if dados.len() > navegador::VIDEO_MAX / 3 * 4 + 8 { return Err("o vídeo ficou grande demais — grave um trecho mais curto".into()); }
+    let b = base64_decode(&dados).ok_or("não consegui ler o vídeo gravado")?;
+    let ext = navegador::video_ext(&b)?;
+    let (wt, _) = task_wt_base(&state, &task_id)?;
+    let dir = wt.join(".cardume").join("artifacts");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("não criei a pasta de artefatos: {e}"))?;
+    let n = navegador::next_artifact_name_ext(&dir, ext);
+    std::fs::write(dir.join(&n), &b).map_err(|e| format!("não salvei o vídeo: {e}"))?;
+    web_log(format!("[prova] {task_id}: vídeo salvo em .cardume/artifacts/{n} ({} KB)", b.len() / 1024));
+    Ok(serde_json::json!({ "name": n, "rel": format!(".cardume/artifacts/{n}"), "size": b.len() }))
+}
+
 /// PNG → `.cardume/artifacts/browser-<n>.png` (dest "artifact", vale como prova) ou anexo da tarefa (.cardume/refs).
 fn save_snapshot(state: &State<'_, AppState>, task_id: &str, png: Vec<u8>, dest: &str, name: Option<String>) -> Result<serde_json::Value, String> {
     let task_id = task_id.to_string();
@@ -5176,6 +5202,8 @@ pub fn run() {
             browser_close,
             browser_snapshot,
             web_snapshot,
+            prova_quadro,
+            prova_video_salva,
             navexterno::web_open,
             navexterno::web_bounds,
             navexterno::web_show,

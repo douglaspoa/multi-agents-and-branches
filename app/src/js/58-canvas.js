@@ -739,7 +739,7 @@ function cvProofBtnsHtml(tabId){
   const b=(k, ic, label, tip)=>`<button type="button" class="cvpf" data-cvproof="${k}" data-cvtabid="${escA(tabId)}" aria-label="${escA(label)}" title="${escA(tip)}">${ic}<span>${esc(label)}</span></button>`;
   return `<span class="cvproofs" role="group" aria-label="provas">`+
     b('show', CV_PROOF_IC.show, 'mostrar pro agente', 'manda um print daqui (ou o texto que você selecionou) pra conversa de uma demanda')+
-    b('proof', CV_PROOF_IC.proof, 'anexar como prova', 'salva um print daqui nas provas de uma demanda — conta na entrega')+`</span>`;
+    b('proof', CV_PROOF_IC.proof, 'anexar como prova', 'salva um print daqui nas provas de uma demanda — conta na entrega')+(typeof pvBtnHtml==='function'?pvBtnHtml('cv:'+tabId, 'cvpf'):'')+`</span>`;
 }
 // a mensagem que vai pro agente (o print/anexo é montado pelo attPromptBlock de sempre)
 function cvShowMsg(o){

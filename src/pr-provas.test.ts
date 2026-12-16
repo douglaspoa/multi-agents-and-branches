@@ -66,6 +66,7 @@ test("tipos, caminho seguro no branch e URL ?raw=true (imagem) / blob (vídeo)",
   assert.equal(proofKind("a.PNG"), "img");
   assert.equal(proofKind("x.webp"), "img");
   assert.equal(proofKind("v.mov"), "video");
+  assert.equal(proofKind("proof-video.webm"), "video"); // o que o Playwright grava
   assert.equal(proofKind("tests.md"), null);
   assert.equal(proofRelPath("minha-tarefa", ".cardume/artifacts/mobile ios 1.png"), "minha-tarefa/mobile-ios-1.png");
   assert.equal(proofRelPath("t", "../../etc/passwd.png"), "t/etc__passwd.png", "sem subir de pasta");

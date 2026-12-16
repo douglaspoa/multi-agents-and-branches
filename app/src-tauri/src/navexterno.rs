@@ -146,11 +146,12 @@ pub fn web_close(app: AppHandle, label: String) -> Result<bool, String> {
 }
 
 /// Print do que o navegador da aba está mostrando (o WKWebView filho inteiro).
-pub async fn snapshot(app: &AppHandle, label: &str) -> Result<Vec<u8>, String> {
+pub async fn snapshot(app: &AppHandle, label: &str) -> Result<Vec<u8>, String> { snapshot_fmt(app, label, false).await }
+pub async fn snapshot_fmt(app: &AppHandle, label: &str, jpeg: bool) -> Result<Vec<u8>, String> {
     let wv = child(app, label).ok_or("o navegador desta aba não está aberto")?;
     let s = wv.size().map_err(|e| e.to_string())?;
     let k = wv.window().scale_factor().unwrap_or(1.0);
-    super::navegador::snapshot_of(&wv, super::navegador::SnapRect { x: 0.0, y: 0.0, w: s.width as f64 / k, h: s.height as f64 / k }).await
+    super::navegador::snapshot_of_fmt(&wv, super::navegador::SnapRect { x: 0.0, y: 0.0, w: s.width as f64 / k, h: s.height as f64 / k }, jpeg).await
 }
 
 #[cfg(test)]

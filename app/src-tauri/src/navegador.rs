@@ -158,17 +158,30 @@ pub fn kill_all() {
 }
 
 /// Próximo `browser-<n>.png` livre na pasta de artefatos (n = maior existente + 1). Puro sobre o disco (testado).
-pub fn next_artifact_name(dir: &Path) -> String {
+pub fn next_artifact_name(dir: &Path) -> String { next_artifact_name_ext(dir, "png") }
+/// O mesmo, com a extensão pedida. A numeração é UMA só pra print e vídeo (browser-3.png e browser-4.mp4, nunca dois "3").
+pub fn next_artifact_name_ext(dir: &Path, ext: &str) -> String {
     let mut max = 0u32;
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().to_string();
-            if let Some(num) = n.strip_prefix("browser-").and_then(|r| r.strip_suffix(".png")).and_then(|r| r.parse::<u32>().ok()) {
+            if let Some(num) = n.strip_prefix("browser-").and_then(|r| [".png", ".mp4", ".webm"].iter().find_map(|x| r.strip_suffix(x))).and_then(|r| r.parse::<u32>().ok()) {
                 max = max.max(num);
             }
         }
     }
-    format!("browser-{}.png", max + 1)
+    format!("browser-{}.{ext}", max + 1)
+}
+
+/// VÍDEO DA PROVA: o app monta o vídeo com quadros da prévia e manda pronto. Aceita só o que É mp4/webm (pela assinatura,
+/// não pelo nome) e até 40 MB. Devolve a extensão certa. Puro.
+pub const VIDEO_MAX: usize = 40 * 1024 * 1024;
+pub fn video_ext(b: &[u8]) -> Result<&'static str, String> {
+    if b.len() < 200 { return Err("o vídeo saiu vazio".into()); }
+    if b.len() > VIDEO_MAX { return Err("o vídeo ficou grande demais — grave um trecho mais curto".into()); }
+    if &b[4..8] == b"ftyp" { return Ok("mp4"); }
+    if b.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) { return Ok("webm"); }
+    Err("o arquivo gravado não é um vídeo".into())
 }
 
 #[derive(Deserialize, Clone, Copy, Debug)]
@@ -183,14 +196,17 @@ pub fn snap_rect_ok(r: &SnapRect) -> Result<SnapRect, String> {
 
 /// PNG do pedaço da janela principal (macOS). Roda o snapshot na thread principal e espera até 8 s.
 /// (pelo webview "main" — com um Navegador aberto a janela tem 2 webviews e `get_webview_window` não serve mais)
-pub async fn snapshot(app: &tauri::AppHandle, r: SnapRect) -> Result<Vec<u8>, String> {
+pub async fn snapshot(app: &tauri::AppHandle, r: SnapRect) -> Result<Vec<u8>, String> { snapshot_fmt(app, r, false).await }
+pub async fn snapshot_fmt(app: &tauri::AppHandle, r: SnapRect, jpeg: bool) -> Result<Vec<u8>, String> {
     use tauri::Manager;
     let win = app.get_webview("main").ok_or("janela principal não encontrada")?;
-    snapshot_of(&win, r).await
+    snapshot_of_fmt(&win, r, jpeg).await
 }
 /// PNG de um pedaço de QUALQUER webview do app (o principal, ou o navegador de uma aba — navexterno.rs).
+pub async fn snapshot_of(win: &tauri::Webview, r: SnapRect) -> Result<Vec<u8>, String> { snapshot_of_fmt(win, r, false).await }
+/// `jpeg`: quadro de vídeo (leve e rápido) em vez do PNG da prova.
 #[cfg(target_os = "macos")]
-pub async fn snapshot_of(win: &tauri::Webview, r: SnapRect) -> Result<Vec<u8>, String> {
+pub async fn snapshot_of_fmt(win: &tauri::Webview, r: SnapRect, jpeg: bool) -> Result<Vec<u8>, String> {
     use std::sync::Arc;
     let r = snap_rect_ok(&r)?;
     let (tx, rx) = tokio::sync::oneshot::channel::<Result<Vec<u8>, String>>();
@@ -199,7 +215,7 @@ pub async fn snapshot_of(win: &tauri::Webview, r: SnapRect) -> Result<Vec<u8>, S
     win.with_webview(move |pw| {
         let wk = pw.inner();
         let tx3 = tx2.clone();
-        let res = objc2::exception::catch(std::panic::AssertUnwindSafe(|| unsafe { mac::take(wk, r, tx3) }));
+        let res = objc2::exception::catch(std::panic::AssertUnwindSafe(|| unsafe { mac::take(wk, r, tx3, jpeg) }));
         if res.is_err() { mac::send(&tx2, Err("o macOS recusou o print da prévia".into())); }
     }).map_err(|e| format!("não consegui pedir o print: {e}"))?;
     match tokio::time::timeout(Duration::from_secs(8), rx).await {
@@ -210,7 +226,7 @@ pub async fn snapshot_of(win: &tauri::Webview, r: SnapRect) -> Result<Vec<u8>, S
 }
 
 #[cfg(not(target_os = "macos"))]
-pub async fn snapshot_of(_win: &tauri::Webview, r: SnapRect) -> Result<Vec<u8>, String> {
+pub async fn snapshot_of_fmt(_win: &tauri::Webview, r: SnapRect, _jpeg: bool) -> Result<Vec<u8>, String> {
     snap_rect_ok(&r)?;
     Err("o print da prévia por enquanto só funciona no macOS — o resto (seletor, HTML, estilos) vai normalmente".into())
 }
@@ -255,17 +271,17 @@ mod mac {
         if let Some(s) = tx.lock().unwrap_or_else(|e| e.into_inner()).take() { let _ = s.send(v); }
     }
 
-    fn png_of(img: *mut NSImage) -> Result<Vec<u8>, String> {
+    fn img_of(img: *mut NSImage, jpeg: bool) -> Result<Vec<u8>, String> {
         let img: &NSImage = unsafe { img.as_ref() }.ok_or("print vazio")?;
         let tiff = img.TIFFRepresentation().ok_or("print sem imagem")?;
         let rep = NSBitmapImageRep::imageRepWithData(&tiff).ok_or("não consegui ler o print")?;
         let props = NSDictionary::new();
-        let png = unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &props) }.ok_or("não consegui gerar o PNG")?;
+        let png = unsafe { rep.representationUsingType_properties(if jpeg { NSBitmapImageFileType::JPEG } else { NSBitmapImageFileType::PNG }, &props) }.ok_or("não consegui gerar o PNG")?;
         Ok(png.to_vec())
     }
 
     /// SAFETY: chamado na thread principal (with_webview) com o ponteiro do WKWebView vivo da janela.
-    pub unsafe fn take(wk: *mut std::ffi::c_void, r: SnapRect, tx: Tx) {
+    pub unsafe fn take(wk: *mut std::ffi::c_void, r: SnapRect, tx: Tx, jpeg: bool) {
         let Some(mtm) = MainThreadMarker::new() else { send(&tx, Err("print fora da thread principal".into())); return };
         let Some(wv) = (wk as *const WKWebView).as_ref() else { send(&tx, Err("webview indisponível".into())); return };
         let cfg = WKSnapshotConfiguration::new(mtm);
@@ -276,7 +292,7 @@ mod mac {
             let res = if img.is_null() {
                 let why = unsafe { err.as_ref() }.map(|e| e.localizedDescription().to_string()).unwrap_or_else(|| "sem imagem".into());
                 Err(format!("o print falhou: {why}"))
-            } else { png_of(img) };
+            } else { img_of(img, jpeg) };
             send(&tx2, res);
         });
         wv.takeSnapshotWithConfiguration_completionHandler(Some(&cfg), &block);
@@ -317,6 +333,19 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         for f in ["browser-1.png", "browser-7.png", "browser-x.png", "mobile-ios-9.png", "browser-3.jpg"] { std::fs::write(d.join(f), b"x").unwrap(); }
         assert_eq!(next_artifact_name(&d), "browser-8.png");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn video_da_prova_pela_assinatura_e_numeracao_unica() {
+        let mut mp4 = vec![0, 0, 0, 24]; mp4.extend(b"ftypmp42"); mp4.resize(400, 0);
+        let mut webm = vec![0x1A, 0x45, 0xDF, 0xA3]; webm.resize(400, 0);
+        assert_eq!(video_ext(&mp4), Ok("mp4")); assert_eq!(video_ext(&webm), Ok("webm"));
+        assert!(video_ext(&mp4[..50]).is_err(), "vazio"); assert!(video_ext(&vec![b'<'; 400]).is_err(), "html não é vídeo");
+        let d = std::env::temp_dir().join(format!("sf-nav-vid-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        for f in ["browser-2.png", "browser-5.mp4"] { std::fs::write(d.join(f), b"x").unwrap(); }
+        assert_eq!(next_artifact_name_ext(&d, "mp4"), "browser-6.mp4"); assert_eq!(next_artifact_name(&d), "browser-6.png");
         let _ = std::fs::remove_dir_all(&d);
     }
 
