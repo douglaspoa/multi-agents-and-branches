@@ -162,7 +162,7 @@ test('ganchos: arquivos registrados, suggest fora de todo feed, xterm do histór
 
 // ---------------- IA do terminal (o PTY é um shell) ----------------
 test('IA do terminal: recomendado do backend ou montado do motor/modelo; seletor com o modelo; shell vira faixa', () => {
-  assert.deepEqual(TI.tiRecommended({ ai: 'codex', model: 'gpt-5', command: 'starfork ia codex --modelo gpt-5' }, 'claude', 'x'), { ai: 'codex', model: 'gpt-5', command: 'starfork ia codex --modelo gpt-5' });
+  assert.deepEqual(TI.tiRecommended({ ai: 'codex', model: 'gpt-5', command: 'starfork ia codex --modelo gpt-5' }, 'claude', 'x'), { ai: 'codex', model: 'gpt-5', raw: 'gpt-5', command: 'starfork ia codex --modelo gpt-5' });
   assert.equal(TI.tiRecommended(null, 'claude', 'claude-sonnet-4-5').command, 'starfork ia claude --modelo sonnet');
   assert.equal(TI.tiRecommended(null, 'codex', '').command, 'starfork ia codex');
   assert.equal(TI.tiRecommended(null, 'gateway', '').ai, 'claude', 'motor sem CLI no terminal cai no Claude Code');
@@ -237,4 +237,29 @@ test('teclas digitadas enquanto a sessão abre: fila única FIFO (antes e depois
   assert.equal(TI.tiBufPush('abcdef', 'gh', 4), 'efgh', 'passou do teto: sai o mais velho');
   assert.equal(TI.tiKeyRoute(true, true), 'buf'); assert.equal(TI.tiKeyRoute(false, true), 'pty'); assert.equal(TI.tiKeyRoute(false, false), 'hist');
   assert.match(read('js/60-terminal.js'), /term\.onData\(d=>\{ if\(typeof tiTakeKey==='function' && tiTakeKey\(taskId, d\)\) return; if\(st\.alive\)/, 'a fila é consultada ANTES do write direto');
+});
+
+// ---------------- versão do modelo no terminal (11/12: só dava pra escolher "opus" ou "codex") ----------------
+test('terminal: dá pra escolher a VERSÃO da IA, não só a IA', () => {
+  const src = cut(read('js/64-terminal-integrado.js'), '// @ti-puro-inicio', '// @ti-puro-fim');
+  const ENG = [{ id: 'claude', models: [{ id: '', name: 'Padrão da assinatura', tag: 'auto' }, { id: 'opus', name: 'Opus', tag: 'alias' }, { id: 'claude-opus-5-5', name: 'Opus 5.5', tag: 'id fixo' }] }, { id: 'codex', models: [{ id: '', name: 'Padrão do Codex', tag: 'auto' }, { id: 'gpt-x', name: 'GPT-X', tag: '' }] }];
+  const V = new Function('esc', 'escA', 'AI_ENGINES', src + '\nreturn { tiModelsOf, tiModelSelHtml, tiAiSelHtml, tiAiRowHtml, tiRecommended };')(esc, esc, ENG);
+  const rec = V.tiRecommended({ ai: 'claude', model: 'claude-opus-5-5', command: 'starfork ia claude --modelo claude-opus-5-5' });
+  assert.equal(rec.raw, 'claude-opus-5-5', 'a versão inteira fica guardada (o nome curto é só pra mostrar)'); assert.equal(rec.model, 'opus');
+  const sel = V.tiModelSelHtml(null, rec, null);
+  assert.match(sel, /data-ti="model" data-ai="claude"/); assert.match(sel, /<option value="claude-opus-5-5" selected>Opus 5\.5 — id fixo</, 'marca a versão da tarefa');
+  assert.match(sel, /<option value="opus">Opus — alias</); assert.match(sel, /value="__id">Outro id…/);
+  assert.match(V.tiModelSelHtml('codex', rec, null), /data-ai="codex"[^>]*><option value="" selected>Padrão do Codex — auto<\/option><option value="gpt-x">GPT-X</, 'outra IA: a lista DELA, no padrão — sem a versão do Claude');
+  assert.match(V.tiModelSelHtml('codex', rec, 'gpt-x'), /<option value="gpt-x" selected>GPT-X</, 'a escolha feita aqui fica marcada');
+  assert.match(V.tiModelSelHtml(null, { ai: 'claude', raw: 'claude-antigo-1' }, null), /<option value="claude-antigo-1" selected>claude-antigo-1</, 'versão fora da lista aparece como está');
+  assert.equal(V.tiModelSelHtml('gemini', rec, null), '', 'IA sem lista de versões: sem seletor');
+  const row = V.tiAiRowHtml({ cli: null, taskAi: 'claude', rec });
+  assert.match(row, /data-ti="ai"[\s\S]*data-ti="model"/, 'o seletor de versão fica ao lado do da IA');
+  assert.match(row, /<option value="claude" selected>Claude<\/option>/, 'com seletor de versão, o da IA mostra só o nome');
+  assert.match(V.tiAiRowHtml({ cli: '', taskAi: 'claude', rec, shell: true }), /data-ti="model"/, 'com a IA parada também dá pra escolher a versão');
+  const js = read('js/64-terminal-integrado.js');
+  assert.match(js, /closest\('\[data-ti="model"\]'\)[\s\S]{0,400}tiSwitchAi\(t\.id, ai, m, true\)/, 'trocar a versão reabre a IA nela');
+  assert.match(js, /ai===r\.ai\?\(r\.raw\|\|r\.model\):null/, 'voltar pra IA da tarefa mantém a versão inteira, não o apelido');
+  const cat = read('js/29-ia-picker.js');
+  for (const id of ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']) assert.ok(cat.includes(`id:'${id}'`), 'versão no catálogo: ' + id);
 });

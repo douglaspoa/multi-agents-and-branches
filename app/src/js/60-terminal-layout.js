@@ -321,10 +321,12 @@ function tlBarHtml(t){
 // a última nota do Starfork (PR aberto, fila, requisito, sessão retomada…) — no vivo ela não entra no TTY: fica na barra
 function tlSysNote(t){
   const evs=(typeof termEvents==='function')?termEvents(t.id):[];
+  let andou=false; // já houve passo da IA depois da nota: o "esperando você" ficou velho
   for(let i=evs.length-1, n=0;i>=0 && n<60;i--, n++){ const e=evs[i]; const tx=String(e.text||'');
-    if(e.agent!=='Sistema' && !/^(PR aberto|PR NÃO aberto|requisito adicionado:|falha ao finalizar)/i.test(tx)) continue;
+    if(e.agent!=='Sistema' && !/^(PR aberto|PR NÃO aberto|requisito adicionado:|falha ao finalizar)/i.test(tx)) { andou=true; continue; }
     if(!(e.type==='note'||e.type==='status') || /^terminal: /.test(tx)) continue;
     const ts=(typeof thTs==='function')?thTs(e):0; if(ts && Date.now()-ts>15*60000) return '';
+    if(/^⏸/.test(tx) && (andou || (t.busy && /waiting for your input/i.test(tx)))) return '';
     return (typeof thSysText==='function'?thSysText(tx):tx).replace(/\s+/g,' ').trim(); }
   return '';
 }
@@ -338,7 +340,7 @@ function tlBudgetHtml(t){
 }
 /** O HTML da coluna da tarefa em modo terminal (renderWorkspace chama; o composer vem pronto de lá). */
 function tlChatHtml(t, composer){
-  return `<div class="tlwrap" data-tlwrap="${escA(t.id)}"><div class="tlcol${typeof tiCompOn==='function'&&!tiCompOn(t)?' ti-nocomp':''}"><div class="tltermbar" id="tlBar">${tlBarHtml(t)}</div>${termSlotHtml(t)}<div id="tlBudget">${tlBudgetHtml(t)}</div>${typeof tiDockHtml==='function'?tiDockHtml(t):''}${composer}</div><div class="tlside" id="tlSide">${tlSideHtml(t)}</div></div>`;
+  return `<div class="tlwrap" data-tlwrap="${escA(t.id)}"><div class="tlcol${typeof tiCompOn==='function'&&!tiCompOn(t)?' ti-nocomp':''}"><div class="tltermbar" id="tlBar">${tlBarHtml(t)}</div>${typeof tlProgSlot==='function'?tlProgSlot(t):''}${typeof agFaixaSlot==='function'?agFaixaSlot(t):''}${termSlotHtml(t)}<div id="tlBudget">${tlBudgetHtml(t)}</div>${typeof tiDockHtml==='function'?tiDockHtml(t):''}${composer}</div><div class="tlside" id="tlSide">${tlSideHtml(t)}</div></div>`;
 }
 /** Depois do innerHTML: liga o painel, mede a largura e põe a folha (se houver pergunta). */
 function tlWire(t, grab, termFocus){
@@ -406,6 +408,7 @@ function tlLivePaint(t){
   tlSidePaint(t);
   tlAskPaint(t);
   if(typeof tiLivePaint==='function') tiLivePaint(t);
+  if(typeof agFaixaPaint==='function'){ tlProgPaint(t); tlProgBusca(); agFaixaPaint(t); agFaixaBusca(); } // 77-meu-projetos: a corrida dos sub-agentes desta sessão
 }
 
 // ---------------------------------------------------------------- folha de pergunta

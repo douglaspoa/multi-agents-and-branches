@@ -354,8 +354,11 @@ button.cmdrad-r:hover{background:var(--surface-2)}
 .cmdbar.cmdbox #cmdQ.dropping{outline:2px dashed var(--accent);outline-offset:4px;border-radius:8px}
 .cmdbar.cmdbox .cmdpend{max-width:none;margin:0;padding:0 2px}
 .cmdbox-row{display:flex;gap:6px;align-items:center;min-width:0}
-.cmdbox-row .cmdvoz{flex:0 1 150px;min-width:0;height:30px;min-height:30px;padding:0 6px;font-size:var(--fs-sm)}
+.cmdbox-row .cmdvoz{flex:0 1 150px;min-width:0;height:30px;min-height:30px;padding:0 20px 0 8px;font-size:var(--fs-sm);line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmdbox-row .cmdvozfx{flex:0 1 118px}
+/* com a voz ligada os seletores precisam de lugar: @ e / ficam só no símbolo (o nome segue no title) */
+.cmdbox-row .cmdvoz:not([hidden]){min-width:94px}
+.cmdbox-row:has(.cmdvoz:not([hidden])) .cmdtool-t{display:none}
 .cmdbox-row .cmdclip{width:30px;height:30px}
 .cmdbox-sp{flex:1;min-width:0}
 .cmdpainelbtn{white-space:nowrap;color:var(--muted)}
@@ -424,3 +427,26 @@ button.cmdrad-r:hover{background:var(--surface-2)}
 .cmdchips{flex-wrap:wrap;overflow:visible}
 @media (prefers-reduced-motion: reduce){ .cmdtopo-b{transition:none} }
 @media (max-width:1100px){ .cmdtopo{padding:6px 16px} .cmdtopo-t{display:none} .cmdtopo-b{padding:3px 8px;font-size:var(--fs-xs)} }
+
+/* ---------- COMANDO AO VIVO (15/12, 89-comando-vivo) ---------- */
+/* o foco: marca onde o Comando está mexendo e diz o que faz */
+.cmdvivo-foco{position:fixed;z-index:9990;pointer-events:none;border:2px solid var(--accent);border-radius:10px;background:color-mix(in srgb, var(--accent) 9%, transparent);box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);animation:cmdvivo-entra .22s ease-out both}
+.cmdvivo-foco.solto{left:50%;top:64px;width:0;height:0;border:0;background:none;box-shadow:none}
+.cmdvivo-rot{position:absolute;left:0;bottom:calc(100% + 8px);white-space:nowrap;max-width:min(70vw,520px);overflow:hidden;text-overflow:ellipsis;background:var(--accent);color:var(--on-accent);font-size:var(--fs-sm);font-weight:600;padding:5px 10px;border-radius:8px;box-shadow:var(--shadow-pop)}
+.cmdvivo-rot.baixo{bottom:auto;top:calc(100% + 8px)}
+.cmdvivo-foco.solto .cmdvivo-rot{position:static;display:inline-block;transform:translateX(-50%)}
+.cmdvivo-foco.sai{opacity:0;transition:opacity .15s}
+@keyframes cmdvivo-entra{from{opacity:0;transform:scale(1.06)}to{opacity:1;transform:none}}
+/* a pílula: a voz continua ligada fora da conversa, e dá pra ver quem está com a palavra */
+.cmdvivo-pill{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9980;display:flex;align-items:center;gap:10px;max-width:min(92vw,720px);padding:7px 8px 7px 14px;border-radius:999px;background:var(--surface-3);border:1px solid var(--border-strong);box-shadow:var(--shadow-pop);color:var(--text);font-size:var(--fs-sm)}
+.cmdvivo-dot{width:9px;height:9px;border-radius:50%;background:var(--accent);flex:none;animation:cmdvivo-pulsa 1.6s ease-in-out infinite}
+.cmdvivo-pill[data-estado="pronto"] .cmdvivo-dot{animation:none;opacity:.5}
+.cmdvivo-pill[data-estado="confirmar"] .cmdvivo-dot{background:var(--warn)}
+.cmdvivo-e{font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;color:var(--accent);flex:none}
+.cmdvivo-l{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)}
+.cmdvivo-l:empty{display:none}
+.cmdvivo-pill .btn{flex:none;border-radius:999px}
+.cmdvivo-pill .btn:focus-visible{outline:2px solid transparent;box-shadow:var(--ring)}
+@keyframes cmdvivo-pulsa{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
+@media (max-width:720px){ .cmdvivo-pill #cmdVivoIr{display:none} }
+@media (prefers-reduced-motion: reduce){ .cmdvivo-foco,.cmdvivo-dot{animation:none} .cmdvivo-foco.sai{transition:none} }

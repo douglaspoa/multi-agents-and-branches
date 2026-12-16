@@ -56,3 +56,11 @@
 .nvpf span{padding:0 6px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .nvpf:focus-visible{outline:2px solid transparent;box-shadow:var(--ring)}
 .nvmsg>.nvhealth{justify-content:flex-start;padding-top:56px} /* em cima: o cartão flutuante "Requisitos" fica embaixo e não cobre os botões */
+
+/* vídeo da prova: a bolinha de gravar; gravando, o botão vira o "parar" com o tempo */
+.pvrec{flex:none;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pvrec i{width:9px;height:9px;border-radius:50%;background:var(--err);flex:none}
+.pvrec.gravando{color:var(--text);border-color:var(--err)}
+.pvrec.gravando i{border-radius:2px}
+.pvrec.gravando span{display:inline!important}
+@container (max-width:640px){ .nvbar .pvrec:not(.gravando) span{display:none} }

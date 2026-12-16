@@ -36,7 +36,7 @@ test('os dois temas definem o MESMO conjunto de tokens (nada cai no valor do out
   const fixed = ['--logo', '--on-color', '--on-color-dark', '--media-bg', '--web-bg', '--yt-red', '--device-1', '--device-2', '--device-edge', '--device-ink']; // iguais nos dois (marca, mídia, aparelho)
   assert.deepEqual(names(DARK), names(LIGHT).filter((n) => !fixed.includes(n)));
   // escuro: o verde do logo é o acento único de estado vivo; claro: o carimbo roxo do protótipo
-  assert.match(DARK, /--live:#3FD68A;/); assert.match(LIGHT, /--live:#5A3AA5;/); assert.match(LIGHT, /--ground:#E8EFEA;/);
+  assert.match(DARK, /--live:#3FD68A;/); assert.match(LIGHT, /--live:#0A7146;/); assert.match(LIGHT, /--ground:#FCFCFA;/);
   assert.match(LIGHT, /--logo:#3FD68A;/);
   for (const t of ['--term-bg', '--term-fg', '--ansi-red', '--chart-1', '--shade', '--stamp', '--tone-focus', '--tone-ok', '--tone-warn', '--tone-crit', '--tone-info', '--tone-ask', '--term-ask']) assert.ok(LIGHT.includes(t + ':') && DARK.includes(t + ':'), t);
 });

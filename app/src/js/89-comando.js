@@ -143,6 +143,7 @@ const CMD_TIPO={ ask:'tem uma pergunta pra você', bad:'parou com erro', rev:'te
 function cmdFalaUtil(s){ s=String(s||'').replace(/\s+/g,' ').trim(); return s.length>=25 && !/^(no response requested|nenhuma resposta (foi )?solicitada|ok|entendido|certo|feito)[.!]?$/i.test(s) && !/^(api error|error:|request (timed out|failed)|overloaded)/i.test(s); }
 // ===== PLANO: o pedido da pessoa vira uma lista de passos, cada um com sua ação e suas tarefas =====
 const CMD_ACOES={
+  pasta_pc:'listar uma pasta do computador da pessoa (alvo = pasta)', arquivo_pc:'trazer um arquivo do computador da pessoa pra ler (alvo = caminho)',
   status:'mostrar como estão todos os agentes', abertas:'mostrar só as tarefas abertas', esperando:'mostrar o que espera a pessoa', erros:'mostrar as que pararam com erro',
   fila_issues:'mostrar as issues do painel que não viraram tarefa', epicos:'listar os épicos', epico:'mostrar um épico (alvo = nome)', epico_acao:'agir no épico (alvo = nome; texto = comecar | liberar | verificar | entregar)',
   tarefa:'mostrar o estado real de tarefas', porque:'dizer por que tarefas pararam', feito:'mostrar o que foi feito em tarefas', provas:'mostrar as provas/prints de tarefas', link:'pegar links (issue, PR, branch) de tarefas', abrir:'abrir a tela de UMA tarefa',
@@ -834,7 +835,9 @@ function cmdSideHtml(){ const t=CMD.sel?cmdTask(CMD.sel):null; if(CMD.sel && !t)
   const x=typeof cmdSideExtra==='function'?cmdSideExtra(t):''; // diff de um arquivo, provas ou radar (89-comando-poderes)
   if(x) return x;
   /* o lado direito é das PENDÊNCIAS da pessoa (09/12); a pessoa pode recolher o painel */
-  return (lsGet('cmdpainel')==='fechado' || typeof pdPainelHtml!=='function')?'':pdPainelHtml(); }
+  if(lsGet('cmdpainel')==='fechado') return '';
+  // 11/12: primeiro as TAREFAS (sua vez, trabalhando, entregue hoje — 89-comando-tarefas), depois as pendências
+  return (typeof cmdTarefasHtml==='function'?cmdTarefasHtml():'')+(typeof pdPainelHtml==='function'?pdPainelHtml():''); }
 
 // ---------- histórico da sessão (o MESMO term_history do terminal; incremental) ----------
 function cmdHistLoad(id){ const h=CMD.hist[id]; if(h && h.busy) return; const at=h&&h.at||0; if(h && Date.now()-at<4000) return;
@@ -866,14 +869,19 @@ function cmdVoiceListen(on){
   const R=cmdVoiceApi(); if(!R) return;
   if(!on){ CMDV.live=false; clearTimeout(CMDV.cao); try{ if(CMDV.rec) CMDV.rec.abort(); }catch(_){ } CMDV.rec=null; return cmdVoicePaint(); }
   // ocupado = não ouve — MENOS quando o agente espera um "sim"/"não" num cartão: aí a resposta falada é o clique
-  if(CMDV.live || !CMDV.on || CMDV.speaking || (CMD.busy && !(typeof CMDAG!=='undefined' && CMDAG.espera && !CMDAG.espera.done))) return;
+  // ocupado TAMBÉM ouve (15/12): a única fala que vale é a que interrompe ("para", "cancela") ou o sim/não de um cartão
+  if(CMDV.live || !CMDV.on || CMDV.speaking) return;
   const r=new R(); r.lang='pt-BR'; r.interimResults=true; r.continuous=false; r.maxAlternatives=1; let ouviu=false, comecou=false;
   r.onstart=()=>{ comecou=true; cmdVozLog('começou'); cmdVozAviso('Ouvindo… pode falar.', 'ok'); };
   r.onaudiostart=()=>cmdVozLog('áudio chegando'); r.onspeechstart=()=>{ ouviu=true; cmdVozLog('fala detectada'); };
   r.onresult=(e)=>{ ouviu=true; let fin='', mid=''; for(let k=e.resultIndex;k<e.results.length;k++){ const x=e.results[k]; if(x.isFinal) fin+=x[0].transcript; else mid+=x[0].transcript; }
-    const q=$id('cmdQ'); if(q){ q.value=(fin||mid).trim(); cmdGrow(); } if(typeof cmdHudOuve==='function') cmdHudOuve((fin||mid).trim()); if(fin.trim()){ cmdVozLog('entendeu '+fin.trim().length+' caracteres'); CMDV.vazias=0; CMDV.abortos=0; cmdVozAviso(''); if(q){ q.value=''; cmdGrow(); } cmdSay(fin.trim()); } };
+    const q=CMD.busy?null:$id('cmdQ'); if(q){ q.value=(fin||mid).trim(); cmdGrow(); } if(typeof cmdHudOuve==='function') cmdHudOuve((fin||mid).trim()); if(fin.trim()){ cmdVozLog('entendeu '+fin.trim().length+' caracteres'); CMDV.vazias=0; CMDV.abortos=0; cmdVozAviso(''); if(q){ q.value=''; cmdGrow(); }
+      // trabalhando: conversa de fundo não vira pedido nem aviso — só o que interrompe ou responde um cartão passa
+      if(CMD.busy && !(typeof CMDAG!=='undefined' && CMDAG.espera && !CMDAG.espera.done) && !(typeof cmdVivoPara==='function' && cmdVivoPara(fin))) return;
+      cmdSay(fin.trim()); } };
   r.onerror=(e)=>{ CMDV.live=false; const k=String(e&&e.error||''); cmdVozLog('erro '+k+(e&&e.message?' · '+String(e.message).slice(0,120):''));
-    if(k==='no-speech'){ CMDV.vazias=(CMDV.vazias||0)+1; cmdVozAviso(CMDV.vazias>=3?'Não estou ouvindo nada. Confira se o microfone certo está escolhido em Ajustes do Sistema › Som › Entrada.':'Não ouvi nada — pode falar.', CMDV.vazias>=3?'warn':''); }
+    if(k==='no-speech' && CMD.busy){ /* trabalhando: silêncio é o esperado */ }
+    else if(k==='no-speech'){ CMDV.vazias=(CMDV.vazias||0)+1; cmdVozAviso(CMDV.vazias>=3?'Não estou ouvindo nada. Confira se o microfone certo está escolhido em Ajustes do Sistema › Som › Entrada.':'Não ouvi nada — pode falar.', CMDV.vazias>=3?'warn':''); }
     // o macOS com Siri/Ditado desligados devolve "aborted" com esta mensagem — não é uma parada minha: sem o Ditado não há fala → texto
     else if(/dictation|siri/i.test(String((e&&e.message)||''))){ CMDV.fatal=true; CMDV.on=false; cmdVozCala();
       cmdVozAviso('O Ditado do macOS está desligado, e é ele que transforma a sua fala em texto. Ligue em Ajustes do Sistema › Teclado › Ditado (ou ative a Siri) e clique no microfone de novo.', 'warn'); }
@@ -896,14 +904,32 @@ const CMD_VOZ_FX={
   natural:{ nome:'natural', tom:1, grave:4, cortes:[[3200,1.2,-5],[6500,1,-3]], comp:[-20,3] },
   grave:{ nome:'grave', tom:0.92, grave:5, cortes:[[3000,1.2,-5]], comp:[-20,3] },
   estudio:{ nome:'estúdio', tom:1, grave:3, cortes:[[3200,1.2,-4]], comp:[-22,4], eco:[[0.035,0.18],[0.07,0.10]] },
+  // ULTRON (15/12, pedido do dono): voz neural masculina do serviço oficial da Microsoft (chave da pessoa) + o efeito metálico.
+  // Sem chave ou sem rede, o mesmo efeito vai sobre a voz do macOS engrossada (`tom`).
+  ultron:{ nome:'Ultron', tom:0.84, neural:true, puro:true },
   robo:{ nome:'robô', tom:0.86, grave:7, cortes:[[2800,1,-3]], comp:[-24,5], pente:[[0.009,0.45],[0.013,0.35]] },
 };
 const CMD_VOZ_RITMO=190; // palavras por minuto do `say` com tom 1
 function cmdVozFx(){ const k=lsGet('cmdvozfx'); if(k==='nenhum') return null; return CMD_VOZ_FX[k]||CMD_VOZ_FX.natural; }
 function cmdVozFxRitmo(fx){ return Math.round(CMD_VOZ_RITMO/((fx&&fx.tom)||1)); }
+/** O efeito do Ultron sobre as amostras (receita do OpenUltron, Apache-2.0, reescrita): ressonância de 8,5 ms, uma segunda
+ *  voz 21 ms atrasada, reforço abaixo de 260 Hz e um zumbido de 46 Hz. Devolve amostras novas com pico em 0,9. */
+function cmdVozUltron(x, sr){
+  const n=x.length, y=new Float32Array(n), d=Math.max(1,Math.floor(sr*0.0085)), at=Math.floor(sr*0.021), comb=new Float32Array(n);
+  const k=Math.tan(Math.PI*260/sr), q=Math.SQRT2, z=1/(1+q*k+k*k), b0=k*k*z, b1=2*b0, a1=2*(k*k-1)*z, a2=(1-q*k+k*k)*z; // passa-baixa Butterworth de 2ª ordem
+  let x1=0,x2=0,l1=0,l2=0,pico=0;
+  for(let i=0;i<n;i++){ const v=x[i]; comb[i]=v+(i>=d?0.5*comb[i-d]:0);
+    const low=b0*v+b1*x1+b0*x2-a1*l1-a2*l2; x2=x1; x1=v; l2=l1; l1=low;
+    const r=v+0.32*comb[i]+0.28*(i>=at?x[i-at]:0)+0.55*low+0.12*v*Math.sin(2*Math.PI*46*i/sr);
+    y[i]=r; const m=Math.abs(r); if(m>pico) pico=m; }
+  if(pico>0) for(let i=0;i<n;i++) y[i]=y[i]/pico*0.9;
+  return y;
+}
 // monta a cadeia de filtros entre a fonte e a saída; devolve o último nó (já ligado ao destino)
 function cmdVozCadeia(ctx, src, fx){
   let n=src; const liga=(x)=>{ n.connect(x); n=x; return x; };
+  const ouve=()=>{ try{ const an=ctx.createAnalyser(); an.fftSize=128; an.smoothingTimeConstant=0.72; n.connect(an); CMDV.analisa=an; }catch(_){ } return n; };
+  if(fx.puro){ n.connect(ctx.destination); return ouve(); } // o efeito já está nas amostras
   const hp=ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=80; liga(hp);
   const ls=ctx.createBiquadFilter(); ls.type='lowshelf'; ls.frequency.value=170; ls.gain.value=fx.grave||0; liga(ls);
   for(const [f,q,g] of (fx.cortes||[])){ const b=ctx.createBiquadFilter(); b.type='peaking'; b.frequency.value=f; b.Q.value=q; b.gain.value=g; liga(b); }
@@ -914,25 +940,49 @@ function cmdVozCadeia(ctx, src, fx){
     n=soma; }
   const c=ctx.createDynamicsCompressor(); c.threshold.value=(fx.comp||[-20,3])[0]; c.ratio.value=(fx.comp||[-20,3])[1]; c.attack.value=0.008; c.release.value=0.16; liga(c);
   const out=ctx.createGain(); out.gain.value=1.5; liga(out); n.connect(ctx.destination);
-  try{ const an=ctx.createAnalyser(); an.fftSize=128; an.smoothingTimeConstant=0.72; n.connect(an); CMDV.analisa=an; }catch(_){ }
-  return n;
+  return ouve();
 }
 function cmdVozCtx(){ try{ if(!CMDV.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; CMDV.ctx=new C(); } if(CMDV.ctx.state==='suspended') CMDV.ctx.resume().catch(()=>{}); return CMDV.ctx; }catch(_){ return null; } }
 // cala tudo que estiver falando (voz do WebView e voz tratada) e invalida fala que ainda esteja sendo preparada
 function cmdVozCala(){ CMDV.falaSeq=(CMDV.falaSeq||0)+1; try{ speechSynthesis.cancel(); }catch(_){ } const s=CMDV.src; CMDV.src=null; if(s){ try{ s.onended=null; s.stop(); }catch(_){ } } }
 function cmdVozNome(){ let vs=[]; try{ vs=speechSynthesis.getVoices()||[]; }catch(_){ } const nome=lsGet('cmdvoz')||''; const v=vs.find(x=>x.name===nome)||cmdVozMelhor(vs); return v?v.name:''; }
+// por que a neural não falou — uma vez por motivo, e só o que a pessoa pode resolver
+function cmdVozNeuralAviso(m){ const t=/FALA_CHAVE_RECUSADA/.test(m)?'A Microsoft recusou a chave da voz Ultron. Confira a chave e a região em “trocar a chave” no seletor de voz.':/FALA_COTA/.test(m)?'A cota da voz Ultron acabou por agora.':/FALA_SEM_CHAVE/.test(m)?'':'Não consegui falar com a voz Ultron.';
+  if(!t || CMDV.neuralAviso===t) return; CMDV.neuralAviso=t; toast(t+' Sigo com o efeito sobre a voz do macOS.','warn'); }
+/** Cadastra a chave da voz Ultron no cofre da conta. Cancelar não muda nada: o efeito continua sobre a voz do macOS. */
+async function cmdVozUltronChave(){
+  const chave=await sheetAsk({ title:'Voz Ultron: chave da Microsoft', text:'Com a chave do serviço de fala da Microsoft (Azure › Speech), a voz é a neural, bem mais natural. O texto das respostas faladas passa a ir pra Microsoft. Sem a chave, o efeito vai sobre a voz do macOS e nada sai do computador.', field:{ type:'password', placeholder:'chave do recurso Speech' }, ok:'continuar', cancel:'usar sem chave' });
+  if(!chave) return false;
+  const reg=await sheetAsk({ title:'Região do recurso', text:'Está ao lado da chave, na página do recurso.', field:{ placeholder:'ex.: brazilsouth' }, ok:'guardar' }); if(!reg) return false;
+  if(!/^[a-z0-9]{3,30}$/i.test(reg.trim())){ toast('A região é uma palavra só, como brazilsouth. Não guardei nada.','warn'); return false; }
+  try{ await trkSecretSave('AZURE_SPEECH_KEY', chave.trim()); await trkSecretSave('AZURE_SPEECH_REGION', reg.trim().toLowerCase()); }
+  catch(e){ if(typeof showErr==='function') showErr(e,'Não consegui guardar a chave'); else toast('Não consegui guardar a chave','warn'); return false; }
+  CMDV.neuralAte=0; CMDV.neuralAviso=''; return true;
+}
+async function cmdVozFxTroca(v){
+  const trocar=v==='ultron-chave'; if(trocar) v='ultron'; lsSet('cmdvozfx', v||'natural'); cmdVozPaint();
+  if(v==='ultron'){ let tem=false; try{ const st=await invokeQuiet('tracker_secret_status',{ names:['AZURE_SPEECH_KEY','AZURE_SPEECH_REGION'] }); tem=!!(st.AZURE_SPEECH_KEY.present && st.AZURE_SPEECH_REGION.present); }catch(_){ }
+    if(trocar || !tem) await cmdVozUltronChave(); }
+  if(CMDV.on) cmdSpeak('Esta é a voz que vai ler as respostas.');
+}
 async function cmdSpeakFx(text, fx, fim){
   const seq=CMDV.falaSeq, ctx=cmdVozCtx(), voz=cmdVozNome();
   if(!ctx || typeof invokeQuiet!=='function') return false;
-  let b64; try{ b64=await invokeQuiet('comando_fala',{ texto:text, voz, ritmo:cmdVozFxRitmo(fx) }); }catch(e){ cmdVozLog('voz tratada indisponível ('+String((e&&e.message)||e).slice(0,60)+') · usando a do sistema'); CMDV.fxFalhou=true; return false; }
+  let b64='', neural=false;
+  if(fx.neural && !(CMDV.neuralAte>Date.now())){
+    try{ b64=await invokeQuiet('comando_fala_neural',{ texto:text }); neural=true; }
+    catch(e){ const m=String((e&&e.message)||e); cmdVozLog('voz neural indisponível ('+m.slice(0,60)+') · efeito sobre a voz do macOS'); CMDV.neuralAte=Date.now()+60000; cmdVozNeuralAviso(m); }
+    if(seq!==CMDV.falaSeq) return true;
+  }
+  if(!b64) try{ b64=await invokeQuiet('comando_fala',{ texto:text, voz, ritmo:cmdVozFxRitmo(fx) }); }catch(e){ cmdVozLog('voz tratada indisponível ('+String((e&&e.message)||e).slice(0,60)+') · usando a do sistema'); CMDV.fxFalhou=true; return false; }
   if(seq!==CMDV.falaSeq) return true; // calaram ou veio outra fala enquanto gravava
   try{
     const bin=atob(b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
     const buf=await new Promise((ok,no)=>{ try{ const p=ctx.decodeAudioData(u8.buffer, ok, no); if(p&&p.then) p.then(ok,no); }catch(e){ no(e); } });
     if(seq!==CMDV.falaSeq) return true;
-    const src=ctx.createBufferSource(); src.buffer=buf; src.playbackRate.value=fx.tom||1; cmdVozCadeia(ctx, src, fx);
+    const src=ctx.createBufferSource(); src.buffer=buf; src.playbackRate.value=neural?1:(fx.tom||1); if(fx.puro) src.buffer.copyToChannel(cmdVozUltron(src.buffer.getChannelData(0), src.buffer.sampleRate), 0); cmdVozCadeia(ctx, src, fx);
     CMDV.src=src; src.onended=()=>{ if(CMDV.src===src) CMDV.src=null; fim(); }; src.start();
-    cmdVozLog('falando com tratamento '+fx.nome+' · '+(voz||'voz do sistema')+' · '+buf.duration.toFixed(1)+'s');
+    cmdVozLog('falando com tratamento '+fx.nome+' · '+(neural?'voz neural':voz||'voz do sistema')+' · '+buf.duration.toFixed(1)+'s');
     return true;
   }catch(e){ cmdVozLog('voz tratada falhou ao tocar ('+String((e&&e.message)||e).slice(0,60)+') · usando a do sistema'); CMDV.fxFalhou=true; return false; }
 }
@@ -964,7 +1014,7 @@ function cmdVozNota(v){ const n=String(v&&v.name||''), l=String(v&&v.lang||''); 
 function cmdVozMelhor(vs){ let m=null, mp=-1; for(const v of (vs||[])){ const p=cmdVozNota(v); if(p>mp){ m=v; mp=p; } } return m; }
 // as vozes instaladas no macOS (inclusive as que a pessoa baixou em Ajustes do Sistema): português primeiro
 function cmdVozes(){ let vs=[]; try{ vs=speechSynthesis.getVoices()||[]; }catch(_){ } return vs.slice().sort((a,b)=>cmdVozNota(b)-cmdVozNota(a) || a.name.localeCompare(b.name)); }
-function cmdVozPaint(){ const fxs=$id('cmdVozFx'); if(fxs){ const cur=lsGet('cmdvozfx')||'natural'; fxs.hidden=!CMDV.on || !!CMDV.fxFalhou; const h=Object.keys(CMD_VOZ_FX).map(k=>`<option value="${k}"${k===cur?' selected':''}>voz ${esc(CMD_VOZ_FX[k].nome)}</option>`).join('')+`<option value="nenhum"${cur==='nenhum'?' selected':''}>sem tratamento</option>`; if(fxs.__h!==h){ fxs.__h=h; fxs.innerHTML=h; } }
+function cmdVozPaint(){ const fxs=$id('cmdVozFx'); if(fxs){ const cur=lsGet('cmdvozfx')||'natural'; fxs.hidden=!CMDV.on || !!CMDV.fxFalhou; const h=Object.keys(CMD_VOZ_FX).map(k=>`<option value="${k}"${k===cur?' selected':''}>voz ${esc(CMD_VOZ_FX[k].nome)}</option>`).join('')+`<option value="nenhum"${cur==='nenhum'?' selected':''}>sem tratamento</option>`+(cur==='ultron'?'<option value="ultron-chave">trocar a chave da voz Ultron…</option>':''); if(fxs.__h!==h){ fxs.__h=h; fxs.innerHTML=h; } fxs.value=CMD_VOZ_FX[cur]||cur==='nenhum'?cur:'natural'; }
   const sel=$id('cmdVoz'); if(!sel) return; const vs=cmdVozes(), cur=lsGet('cmdvoz')||''; sel.hidden=!CMDV.on || !vs.length;
   const h=`<option value="">voz padrão</option>`+vs.map(v=>`<option value="${escA(v.name)}"${v.name===cur?' selected':''}>${esc(v.name)} · ${esc(v.lang)}</option>`).join(''); if(sel.__h!==h){ sel.__h=h; sel.innerHTML=h; } }
 try{ if(window.speechSynthesis) speechSynthesis.addEventListener('voiceschanged', ()=>cmdVozPaint()); }catch(_){ }
@@ -999,10 +1049,10 @@ function cmdAgoraHtml(c){ return cmdAgoraItens(c).map(i=>`<button type="button" 
 function cmdMount(){
   const pg=$id('comandoPage'); if(!pg || CMD.mounted) return; CMD.mounted=true;
   pg.innerHTML=`<div class="cmdpg"><section class="cmdchat" aria-label="Comando">
-      <header class="cmdtopo"><div class="cmdtopo-t"><b>Comando</b><span>Pergunte ou mande fazer. Os números são do projeto aberto: clique num deles pra perguntar.</span></div><div class="cmdtopo-n" id="cmdAgoraN"></div><button type="button" class="btn sm quiet cmdpainelbtn" id="cmdPainelBtn" title="mostrar ou esconder as suas pendências"></button></header>
+      <header class="cmdtopo"><div class="cmdtopo-t"><b id="cmdOla">Comando</b><span>Pergunte ou mande fazer. Os números são do projeto aberto: clique num deles pra perguntar.</span></div><div class="cmdtopo-n" id="cmdAgoraN"></div><button type="button" class="btn sm quiet cmdpainelbtn" id="cmdPainelBtn" title="mostrar ou esconder as tarefas e as suas pendências"></button></header>
       <div class="cmdlog" id="cmdLog" aria-live="polite"></div>
       <div class="cmdcomp">${typeof cmdHudHtml==='function'?cmdHudHtml():''}<div class="cmdchips">${CMD_CHIPS.map(c=>`<button type="button" class="cmdchip" data-cmdchip="${escA(c)}">${esc(c)}</button>`).join('')}</div>
-        <div class="cmdvozst" id="cmdVozSt" role="status" aria-live="polite" hidden></div><div class="cmdac" id="cmdAc" role="listbox" aria-label="sugestões" hidden></div><form class="cmdbar cmdbox" id="cmdForm"><div class="attrow cmdpend" id="cmdPend" style="display:none" aria-label="anexos desta mensagem"></div><textarea class="in" id="cmdQ" rows="1" placeholder="${CMD_PH}" autocomplete="off" spellcheck="false" aria-label="comando"></textarea><div class="cmdbox-row"><button type="button" class="btn sm cc-clip cmdclip" id="cmdAtt" title="anexar print, PDF ou arquivo — ou cole (⌘V) / arraste pra cá" aria-label="anexar">${typeof CHAT_CLIP_SVG!=='undefined'?CHAT_CLIP_SVG:'+'}</button><select class="in cmdvoz cmdvozfx" id="cmdVozFx" hidden aria-label="tratamento da voz" title="Tratamento aplicado à voz — tudo feito aqui na máquina"></select><select class="in cmdvoz" id="cmdVoz" hidden aria-label="voz que lê as respostas" title="Voz que lê as respostas — as que você baixa em Ajustes do Sistema › Acessibilidade › Conteúdo Falado aparecem aqui"></select><button type="button" class="btn sm cmdmic" id="cmdMic" aria-pressed="false"></button><span class="cmdbox-sp"></span><button type="button" class="btn sm" id="cmdStop" style="display:none">${IC.stop||''} parar</button><button class="btn primary sm" id="cmdSend">enviar</button></div></form></div>
+        <div class="cmdvozst" id="cmdVozSt" role="status" aria-live="polite" hidden></div><div class="cmdac" id="cmdAc" role="listbox" aria-label="sugestões" hidden></div><form class="cmdbar cmdbox" id="cmdForm"><div class="attrow cmdpend" id="cmdPend" style="display:none" aria-label="anexos desta mensagem"></div><textarea class="in" id="cmdQ" rows="1" placeholder="${CMD_PH}" autocomplete="off" spellcheck="false" aria-label="comando"></textarea><div class="cmdbox-row"><button type="button" class="btn sm cc-clip cmdclip" id="cmdAtt" title="anexar print, PDF ou arquivo — ou cole (⌘V) / arraste pra cá" aria-label="anexar">${typeof CHAT_CLIP_SVG!=='undefined'?CHAT_CLIP_SVG:'+'}<span class="cmdtool-t">Anexar</span></button><button type="button" class="btn sm cmdtool" data-cmdins="@" title="citar uma tarefa: escreva @ e escolha"><b>@</b><span class="cmdtool-t">Tarefa</span></button><button type="button" class="btn sm cmdtool" data-cmdins="/" title="ver os comandos: escreva / e escolha"><b>/</b><span class="cmdtool-t">Comandos</span></button><select class="in cmdvoz cmdvozfx" id="cmdVozFx" hidden aria-label="tratamento da voz" title="Tratamento aplicado à voz — feito aqui na máquina; só a Ultron com chave usa a internet"></select><select class="in cmdvoz" id="cmdVoz" hidden aria-label="voz que lê as respostas" title="Voz que lê as respostas — as que você baixa em Ajustes do Sistema › Acessibilidade › Conteúdo Falado aparecem aqui"></select><button type="button" class="btn sm cmdmic" id="cmdMic" aria-pressed="false"></button><span class="cmdbox-sp"></span><button type="button" class="btn sm" id="cmdStop" style="display:none">${IC.stop||''} parar</button><button class="btn primary sm" id="cmdSend" aria-label="enviar" title="enviar (Enter)"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.6 7.2 8 2.8l4.4 4.4"/></svg></button></div></form></div>
     </section><aside class="cmdside" id="cmdSide" aria-label="painel dos agentes"></aside></div>`;
   // a caixa cresce com a mensagem (até ~8 linhas, depois rola): Enter envia, Shift+Enter quebra linha
   const cmdEnvia=()=>{ const q=$id('cmdQ'), v=q.value, pend=CMD.pend||[], esperaSim=typeof CMDAG!=='undefined' && CMDAG.espera && !CMDAG.espera.done;
@@ -1020,7 +1070,7 @@ function cmdMount(){
     $id('cmdAc').addEventListener('mousedown', e=>{ const b=e.target.closest('[data-cmdac]'); if(b){ e.preventDefault(); cmdAcPick(+b.dataset.cmdac); } }); }
   $id('cmdStop').onclick=()=>{ if(typeof CMDAG!=='undefined' && CMDAG.on){ CMD.stopping=true; invoke('comando_agente_stop').catch(()=>{}); if(CMD.asking && CMD.pv) invoke('comando_portavoz_stop').catch(()=>{}); return; } if(CMD.asking && CMD.pv){ invoke('comando_portavoz_stop').catch(()=>{}); return; } if(!CMD.busy) return; CMD.stopping=true; invoke('project_chat_stop').catch(()=>{}); };
   $id('cmdMic').onclick=cmdVoiceToggle; cmdVoicePaint(); if(typeof cmdAnexosWire==='function') cmdAnexosWire();
-  $id('cmdVozFx').onchange=(e)=>{ lsSet('cmdvozfx', e.target.value||'natural'); if(CMDV.on) cmdSpeak('Esta é a voz que vai ler as respostas.'); };
+  $id('cmdVozFx').onchange=(e)=>{ cmdVozFxTroca(e.target.value); };
   $id('cmdVoz').onchange=(e)=>{ lsSet('cmdvoz', e.target.value||''); if(CMDV.on) cmdSpeak('Esta é a voz que vai ler as respostas.'); };
   pg.addEventListener('click', cmdClick);
   pg.addEventListener('change', e=>{ if(typeof pdChange==='function') pdChange(e); });
@@ -1285,7 +1335,7 @@ async function cmdCodigo(text){
   CMD.busy=false; CMD.stopping=false; cmdPaint(true);
 }
 async function cmdSay(text, modo, atts){ const soIA=modo===true, chip=modo==='chip'; atts=(atts||[]).filter(Boolean);
-  text=String(text||'').trim(); if(!text) return; if(typeof cmdAgDecide==='function' && cmdAgDecide(text)) return; if(CMD.busy){ toast('espere a resposta — ou pare','warn'); return; }
+  text=String(text||'').trim(); if(!text) return; if(typeof cmdAgDecide==='function' && cmdAgDecide(text)) return; if(CMD.busy){ if(typeof cmdVivoPara==='function' && cmdVivoPara(text)){ const st=$id('cmdStop'); if(st) st.click(); return; } toast('espere a resposta — ou pare','warn'); return; }
   cmdMsgs().push(atts.length?{ r:'you', text, atts }:{ r:'you', text }); cmdPaint(true);
   // anexos: a cópia vai pra pasta do agente e o bloco segue junto do pedido (só nesta mensagem)
   CMD.turnoBloco=''; if(atts.length && typeof cmdAnexosTurno==='function'){ CMD.busy=true; cmdPaint(true); try{ CMD.turnoBloco=await cmdAnexosTurno(atts); }finally{ CMD.busy=false; } }
@@ -1306,6 +1356,8 @@ async function cmdSay(text, modo, atts){ const soIA=modo===true, chip=modo==='ch
   // texto DIGITADO nunca é adivinhado por palavra (12/11: "o que falta pra começar as provas?" virou "provas" e foi pra outra tarefa).
   // Só o botão de sugestão — uma frase fixa, de sentido conhecido — responde na hora.
   if(chip){ const it=cmdResolve(text); if(it.k && it.k!=='ia' && await cmdDo(it)) return; }
+  // AO VIVO (15/12, 89-comando-vivo): pedido curto de ler/navegar sai numa chamada enxuta (ou na hora); o resto segue pro agente
+  if(typeof cmdVivo==='function'){ let feito=false; try{ feito=await cmdVivo(text, atts.length>0); }catch(e){ console.warn('comando ao vivo', e); CMD.busy=false; } if(feito) return; }
   if(typeof cmdAgente==='function' && lsGet('cmdmotor')!=='plano'){ const ok=await cmdAgente(text); if(ok!==false) return; }
   return cmdPlanejar(text, atts.length?{ bloco:attPromptBlock(atts) }:undefined);
 }
@@ -1322,18 +1374,18 @@ function cmdPaint(down){
     try{ if(typeof apRestore==='function') apRestore(side); }catch(_){ } }
   const st=$id('cmdStop'), sd=$id('cmdSend'); if(st) st.style.display=(CMD.busy||(CMD.asking&&CMD.pv))?'':'none'; if(sd) sd.disabled=CMD.busy; if(typeof cmdHudPaint==='function') cmdHudPaint();
   { const ag=$id('cmdAgoraN'); if(ag){ let h=''; try{ h=cmdAgoraHtml(flowCounts((typeof state!=='undefined'&&state.tasks)||[])); }catch(_){ } if(ag.__h!==h){ ag.__h=h; ag.innerHTML=h; } } }
-  { const pb=$id('cmdPainelBtn'); if(pb){ const n=(typeof pdLista==='function'?pdLista().filter(p=>!p.feita).length:0), fechado=lsGet('cmdpainel')==='fechado', tx=(fechado?'Mostrar pendências':'Esconder pendências')+(n&&fechado?' ('+n+')':''); if(pb.textContent!==tx) pb.textContent=tx; pb.setAttribute('aria-pressed', String(!fechado)); } }
+  { const pb=$id('cmdPainelBtn'); if(pb){ const n=(typeof pdLista==='function'?pdLista().filter(p=>!p.feita).length:0), fechado=lsGet('cmdpainel')==='fechado', tx=(fechado?'Mostrar tarefas e pendências':'Esconder tarefas e pendências')+(n&&fechado?' ('+n+')':''); if(pb.textContent!==tx) pb.textContent=tx; pb.setAttribute('aria-pressed', String(!fechado)); } }
   // a pergunta aberta da tarefa selecionada: a MESMA folha do terminal, encaixada no painel
   if(typeof tlAskPaint==='function') log.querySelectorAll('[data-tlinline]').forEach(slot=>{ const t=cmdTask(slot.dataset.tlinline); if(t) try{ tlAskPaint(t); }catch(e){ console.warn('comando ask', e); } });
 }
 function cmdOpen(){ cmdMount(); CMD.unread=0; cmdBadge(); CMD.logHtml=''; CMD.sideHtml=''; cmdPaint(true); if(typeof ovShow==='function') ovShow('comandoOverlay'); if(CMD.sel) cmdHistLoad(CMD.sel); setTimeout(()=>{ const q=$id('cmdQ'); if(q) q.focus(); }, 60); }
-function cmdAtiva(){ const t=(typeof tabById==='function')?tabById(activeTab):null; return !!(t && t.kind==='comando'); }
+function cmdAtiva(){ const t=(typeof tabById==='function')?tabById(activeTab):null; return !!(t && (t.kind==='comando' || (t.kind==='flow' && typeof cmdcOn==='function' && cmdcOn()))); } // 11/12: a Central na conversa É o Comando à vista (voz, avisos, repintura)
 
 // ---------- registro: aba, lateral, atalho ⌘J, repintura a cada refresh ----------
 if(typeof VIEW_META!=='undefined'){ VIEW_META.comando={ title:'Comando', icon:(typeof SEM_IC!=='undefined'&&SEM_IC.spark)||'' }; VIEW_OVERLAY.comando='comandoOverlay'; }
 if(typeof viewOpen==='function' && !viewOpen.__cmd){ const vo=viewOpen; viewOpen=function(kind){ if(kind==='comando') return cmdOpen(); return vo.apply(this, arguments); }; viewOpen.__cmd=true; }
 if(typeof SEM_NAV!=='undefined') SEM_NAV.comando='comandoBtn';
 bindClick('comandoBtn', ()=>openTab('comando'));
-if(typeof render==='function' && !render.__cmd){ const r0=render; render=function(){ const out=r0.apply(this, arguments); try{ cmdWatch(); cmdWatchOutros(); if(cmdAtiva()){ if(CMD.unread){ CMD.unread=0; cmdBadge(); } if(CMD.sel) cmdHistLoad(CMD.sel); cmdPaint(); } else if(CMDV.on) cmdVoiceToggle(); }catch(e){ console.warn('comando render', e); } return out; }; render.__cmd=true; }
+if(typeof render==='function' && !render.__cmd){ const r0=render; render=function(){ const out=r0.apply(this, arguments); try{ cmdWatch(); cmdWatchOutros(); if(cmdAtiva()){ if(CMD.unread){ CMD.unread=0; cmdBadge(); } if(CMD.sel) cmdHistLoad(CMD.sel); cmdPaint(); if(typeof cmdVivoPill==='function') cmdVivoPill(); } else if(CMDV.on){ if(typeof cmdVivoFora==='function') cmdVivoFora(); else cmdVoiceToggle(); } }catch(e){ console.warn('comando render', e); } return out; }; render.__cmd=true; }
 document.addEventListener('keydown', e=>{ if((e.metaKey||e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='j'){ e.preventDefault(); openTab('comando'); } });
 window.cmdOpen=cmdOpen;

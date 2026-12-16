@@ -111,5 +111,5 @@ test('barra "Agora" do Comando: os números da Central viram botões que pergunt
   assert.match(h, /<b>3<\/b> concluídas hoje</);
   assert.equal(F.cmdAgoraItens(null).reduce((a, i) => a + i.n, 0), 0);
   assert.match(cm, /cmdAgoraHtml\(flowCounts\(/, 'a mesma contagem da Central — nada de conta própria');
-  assert.ok(!/'recolher'\)\+/.test(cm) && /'Mostrar pendências':'Esconder pendências'/.test(cm), 'o botão do painel diz o que faz');
+  assert.ok(!/'recolher'\)\+/.test(cm) && /'Mostrar tarefas e pendências':'Esconder tarefas e pendências'/.test(cm), 'o botão do painel diz o que faz');
 });

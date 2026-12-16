@@ -12,7 +12,7 @@ function cmdAnexosRotulo(atts){ const L=(atts||[]).filter(Boolean); if(!L.length
 /** O bloco que vai pro AGENTE DO COMANDO junto do pedido. a.ag = caminho da cópia na pasta dele ('' = a cópia falhou). Puro. */
 function cmdAnexosBloco(atts){ const L=(atts||[]).filter(Boolean); if(!L.length) return '';
   return '\n\n[ANEXOS DA PESSOA NESTA MENSAGEM]\n'+L.map((a,i)=>{ const h=`${i+1}. ${a.name} (${a.kind||'file'}, ${cmdAnexoTam(a.size)})`;
-    if(a.kind==='text' && a.text!=null) return h+(a.truncated?' — TRUNCADO nos primeiros 60 mil caracteres':'')+' — conteúdo:\n<<<\n'+a.text+'\n>>>';
+    if(a.kind==='text' && a.text!=null) return h+(/\.(xlsx?|xlsm|xlsb|ods)$/i.test(a.name||'')?' — PLANILHA lida pelo app (uma aba por bloco, colunas separadas por tabulação)':'')+(a.truncated?' — TRUNCADO nos primeiros 60 mil caracteres':'')+' — conteúdo:\n<<<\n'+a.text+'\n>>>';
     if(!a.ag) return h+' — não consegui deixar este arquivo ao seu alcance: diga isso à pessoa em vez de supor o conteúdo.';
     if(a.kind==='image') return h+' — imagem em '+a.ag+' : ABRA com a ferramenta Read pra VER antes de responder.';
     if(a.kind==='pdf') return h+' — PDF em '+a.ag+' : ABRA com a ferramenta Read pra ler.';

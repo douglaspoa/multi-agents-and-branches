@@ -53,6 +53,8 @@ mod comando;
 use comando::*;
 mod tarefas;
 use tarefas::*;
+mod painel;
+use painel::*;
 mod snapshot;
 use snapshot::*;
 mod skills;
@@ -3018,7 +3020,7 @@ fn orch_sync_base(state: State<AppState>, task_id: String) -> Result<String, Str
     let (wt, base): (String, String) = conn
         .query_row("SELECT worktree, base FROM task WHERE id=?1", params![task_id], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(|e| e.to_string())?;
-    if wt.is_empty() || base.is_empty() || !PathBuf::from(&wt).is_dir() { return Ok("sem worktree".into()); }
+    if wt.is_empty() || base.is_empty() || !wt_viva(Path::new(&wt)) { return Ok("sem worktree".into()); }
     let ahead = Command::new("git").args(["-C", &wt, "rev-list", "--count", &format!("{base}..HEAD")]).output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<i64>().unwrap_or(1)).unwrap_or(1);
     if ahead > 0 { return Ok(format!("worktree já tem {ahead} commit(s) próprios — mantida")); }
@@ -4472,6 +4474,32 @@ async fn web_snapshot(app: tauri::AppHandle, state: State<'_, AppState>, task_id
     save_snapshot(&state, &task_id, png, &dest, name)
 }
 
+/// Um quadro do vídeo da prova (JPEG em base64): o pedaço da janela (Prévia) ou o Navegador da aba (`label`).
+#[tauri::command]
+async fn prova_quadro(app: tauri::AppHandle, rect: Option<navegador::SnapRect>, label: Option<String>) -> Result<String, String> {
+    let jpg = match (label, rect) {
+        (Some(l), _) => navexterno::snapshot_fmt(&app, &l, true).await?,
+        (None, Some(r)) => navegador::snapshot_fmt(&app, r, true).await?,
+        _ => return Err("nada pra gravar".into()),
+    };
+    Ok(base64_encode(&jpg))
+}
+
+/// O vídeo pronto → `.cardume/artifacts/browser-<n>.mp4` da worktree: entra nas provas igual ao print.
+#[tauri::command(async)]
+fn prova_video_salva(state: State<'_, AppState>, task_id: String, dados: String) -> Result<serde_json::Value, String> {
+    if dados.len() > navegador::VIDEO_MAX / 3 * 4 + 8 { return Err("o vídeo ficou grande demais — grave um trecho mais curto".into()); }
+    let b = base64_decode(&dados).ok_or("não consegui ler o vídeo gravado")?;
+    let ext = navegador::video_ext(&b)?;
+    let (wt, _) = task_wt_base(&state, &task_id)?;
+    let dir = wt.join(".cardume").join("artifacts");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("não criei a pasta de artefatos: {e}"))?;
+    let n = navegador::next_artifact_name_ext(&dir, ext);
+    std::fs::write(dir.join(&n), &b).map_err(|e| format!("não salvei o vídeo: {e}"))?;
+    web_log(format!("[prova] {task_id}: vídeo salvo em .cardume/artifacts/{n} ({} KB)", b.len() / 1024));
+    Ok(serde_json::json!({ "name": n, "rel": format!(".cardume/artifacts/{n}"), "size": b.len() }))
+}
+
 /// PNG → `.cardume/artifacts/browser-<n>.png` (dest "artifact", vale como prova) ou anexo da tarefa (.cardume/refs).
 fn save_snapshot(state: &State<'_, AppState>, task_id: &str, png: Vec<u8>, dest: &str, name: Option<String>) -> Result<serde_json::Value, String> {
     let task_id = task_id.to_string();
@@ -5003,6 +5031,8 @@ pub fn run() {
             import_skill_md,
             git_skills,
             list_all_tasks,
+            painel_progresso,
+            painel_agentes,
             list_done_tasks,
             read_settings,
             write_setting,
@@ -5094,6 +5124,7 @@ pub fn run() {
             read_artifact_raw,
             ai_decompose,
             comando_plan,
+            comando_rapido,
             comando_log,
             comando_portavoz,
             comando_agente,
@@ -5109,6 +5140,8 @@ pub fn run() {
             vigia::vigia_publicar, vigia::vigia_lido, vigia::vigia_feitos,
             vigia::vigia_comentar,
             comando_anexos,
+            comando_pasta,
+            comando_arquivo,
             pendencias_ler,
             pendencias_gravar,
             comando_agente_stop,
@@ -5116,6 +5149,7 @@ pub fn run() {
             comando_ponte_responder,
             comando_pagina_foto,
             comando_fala,
+            comando_fala_neural,
             comando_portavoz_stop,
             daily_digest,
             ai_daily,
@@ -5168,6 +5202,8 @@ pub fn run() {
             browser_close,
             browser_snapshot,
             web_snapshot,
+            prova_quadro,
+            prova_video_salva,
             navexterno::web_open,
             navexterno::web_bounds,
             navexterno::web_show,
@@ -5287,6 +5323,39 @@ mod cardume_hygiene_tests {
         assert_eq!(fala_voz_do_say(lista, "").as_deref(), Some("Luciana (Aprimorada)"));
         assert_eq!(fala_voz_do_say("Eddy (Português (Brasil)) pt_BR    # Olá\nLuciana             pt_BR    # Olá\n", "").as_deref(), Some("Luciana"));
         assert_eq!(fala_voz_do_say("Samantha            en_US    # Hello!\n", ""), None);
+    }
+
+    #[test]
+    fn fala_neural_so_no_endereco_oficial_e_chave_fora_do_argv() {
+        assert_eq!(fala_neural_url(" BrazilSouth ").as_deref(), Some("https://brazilsouth.tts.speech.microsoft.com/cognitiveservices/v1"));
+        for r in ["", "a", "evil.com/", "evil.com#", "brazil south", "x@y"] { assert_eq!(fala_neural_url(r), None, "{r}"); }
+        let x = fala_neural_ssml("a < b & \"c\"</voice>");
+        assert!(x.contains("a &lt; b &amp; &quot;c&quot;&lt;/voice&gt;") && x.matches("</voice>").count() == 1, "{x}");
+        assert_eq!(fala_neural_em("http://127.0.0.1:9/", "chave\nOutro: x", "oi").unwrap_err(), "FALA_CHAVE_RECUSADA");
+        let servidor = |status: &'static str, corpo: Vec<u8>| {
+            use std::io::{Read, Write};
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let porta = l.local_addr().unwrap().port();
+            let h = std::thread::spawn(move || {
+                let (mut s, _) = l.accept().unwrap();
+                let (mut buf, mut ch) = (Vec::new(), [0u8; 4096]);
+                loop { let n = s.read(&mut ch).unwrap(); if n == 0 { break; } buf.extend_from_slice(&ch[..n]); if String::from_utf8_lossy(&buf).contains("</speak>") { break; } }
+                let _ = s.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", corpo.len()).as_bytes());
+                let _ = s.write_all(&corpo);
+                String::from_utf8_lossy(&buf).to_string()
+            });
+            (format!("http://127.0.0.1:{porta}/v1"), h)
+        };
+        let mut wav = b"RIFF".to_vec(); wav.extend(vec![7u8; 4000]);
+        let (u, h) = servidor("200 OK", wav.clone());
+        assert_eq!(fala_neural_em(&u, "segredo-de-teste", "olá").unwrap(), wav);
+        let req = h.join().unwrap();
+        assert!(req.contains("Ocp-Apim-Subscription-Key: segredo-de-teste") && req.contains("riff-24khz-16bit-mono-pcm") && req.contains(FALA_NEURAL_VOZ) && req.contains("olá"), "{req}");
+        for (st, e) in [("401 Unauthorized", "FALA_CHAVE_RECUSADA"), ("429 Too Many Requests", "FALA_COTA"), ("500 Erro", "FALA_HTTP_500"), ("200 OK", "FALA_SEM_AUDIO")] {
+            let (u, h) = servidor(st, b"nada".to_vec());
+            assert_eq!(fala_neural_em(&u, "k", "oi").unwrap_err(), e); let _ = h.join();
+        }
+        assert_eq!(fala_neural_em("http://127.0.0.1:9/", "k", "oi").unwrap_err(), "FALA_SEM_REDE");
     }
 
     #[test]

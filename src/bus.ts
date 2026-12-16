@@ -193,7 +193,7 @@ export class CoordinationBus {
       lines.push(
         "PILOTO AUTOMÁTICO: não há humano acompanhando. NÃO pergunte — decida você mesmo seguindo o objetivo e o .cardume/refs/EPIC.md, " +
           "e registre cada suposição em .cardume/artifacts/ASSUMPTIONS.md (pergunta → decisão → porquê). Se chamar ask_human, a resposta automática manda decidir. " +
-          "Prove CADA requisito no .cardume/artifacts/requirements.json com evidência real (print, teste, saída de comando); o piloto reprova e refaz o que não tiver prova. " +
+          "Prove CADA requisito no .cardume/artifacts/requirements.json com evidência real (print, vídeo do fluxo, teste, saída de comando); o piloto reprova e refaz o que não tiver prova. " +
           "Projeto LOCAL: nunca crie remoto, push nem PR."
       );
       return lines.join("\n");

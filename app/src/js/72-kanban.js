@@ -59,9 +59,10 @@ function kbCardHtml(vm, ic){
   const mid=(rq||shot)?`<div class="kb-mid">${rq}<span class="kb-sp"></span>${shot}</div>`:'';
   const acts=(vm.acts||[]).map(a=>`<button type="button" class="btn sm${a.primary?' primary':' ghost'} kb-act" data-kbact="${E(a.act)}"${a.off?' disabled':''}${a.title?` title="${E(a.title)}"`:''}>${E(a.label)}</button>`).join('');
   const menu=vm.menu?`<button type="button" class="kb-menu" data-kbmenu aria-haspopup="menu" aria-label="mais ações" title="mais ações">${ic.more||'…'}</button>`:'';
-  return `<article class="kb-card${vm.trav?' trav':''}${vm.sel?' sel':''}${vm.cls?' '+vm.cls:''}" data-kbid="${E(vm.id)}" tabindex="0" aria-label="${E('abrir: '+(vm.title||'sem título'))}"${drag?` draggable="true" data-kbdrops="${E(Object.keys(vm.drops).join(' '))}"`:''}${vm.attrs||''}>`+
+  return `<article class="kb-card${vm.live?' vivo':''}${vm.trav?' trav':''}${vm.sel?' sel':''}${vm.cls?' '+vm.cls:''}" data-kbid="${E(vm.id)}" tabindex="0" aria-label="${E('abrir: '+(vm.title||'sem título'))}"${drag?` draggable="true" data-kbdrops="${E(Object.keys(vm.drops).join(' '))}"`:''}${vm.attrs||''}>`+
     `<div class="kb-ct">${E(vm.title||'sem título')}${vm.tag?` <span class="kb-tag" title="time">${E(vm.tag)}</span>`:''}</div>`+
     (vm.chain?`<div class="kb-chain chain">${vm.chain}</div>`:'')+mid+
+    (vm.live?`<div class="kb-live" title="o que o agente está fazendo agora"><span class="kb-livetx">${E(vm.live)}</span></div>`:'')+
     (vm.seal?`<div class="kb-seal">${vm.seal}</div>`:'')+
     (vm.trav?`<div class="kb-trav" title="${E(vm.travTip||vm.trav)}">${ic.warn||''}<span>${E(vm.trav)}</span></div>`:'')+
     (acts?`<div class="kb-acts">${acts}</div>`:'')+
@@ -128,8 +129,11 @@ function kbLocalVm(t){
   if(typeof verifRunning==='function' && verifRunning(t) && ['review','pr-open'].includes(t.status)) acts.push({ act:'skiptests', label:'entregar sem esperar', title:'entregar sem esperar os testes (pede um motivo, que fica registrado)' });
   return { id:t.id, kind:'local', col:kbColOf(flowBucket(t)), ts, title:mdTitle(t.title||''), sel:typeof selected!=='undefined'&&selected===t.id,
     chain:chainHtml(c, { omit:['task','who','st'] }), who:me?kbWho(me):`<span class="pchip kb-agent" title="rodando nesta máquina"><span class="pnm">${esc(t.agent||'agente')}</span></span>`,
-    reqs:kbLocalReqs(t), seal:(typeof verifSealHtml==='function')?verifSealHtml(t):'', thumb:th.thumb, proofs:th.n, trav:tr?tr.tx:'', travTip:tr?tr.tip:'', ago:a.ago, agoTip:a.tip, drops:kbLocalDrops(t), acts, menu:true, ref:t };
+    reqs:kbLocalReqs(t), seal:(typeof verifSealHtml==='function')?verifSealHtml(t):'', thumb:th.thumb, proofs:th.n, trav:tr?tr.tx:'', travTip:tr?tr.tip:'', ago:a.ago, agoTip:a.tip, drops:kbLocalDrops(t), acts, menu:true, ref:t, live:kbLocalLive(t) };
 }
+// Redesenho Leve: o cartão de quem está RODANDO mostra, numa faixa de terminal, a última coisa que o agente fez
+function kbLocalLive(t){ if(!t || !['running','thinking'].includes(t.status)) return ''; let ev=null; try{ ev=typeof lastEventOf==='function'?lastEventOf(t.id):null; }catch(_){ }
+  return String((ev&&ev.text)||'trabalhando…').replace(/\s+/g,' ').trim().slice(0,140); }
 
 // ---- cartão do time (teamTasks) ----
 function kbActOf(t){ const a=(typeof teamActivity!=='undefined'&&teamActivity||[]).find(x=>x.task_id===t.id); return a||null; }
@@ -208,7 +212,9 @@ function kbIssueCard(i, o){ return kbCardHtml(kbIssueVm(i, o), KB_IC()); }
 function kbCentralKey(){ return userKey('kb:central', (typeof cloudUserId==='function'&&cloudUserId())||''); }
 // redesenho 05/11: o QUADRO é o padrão da Central — só fica em lista quem escolheu a lista ('0')
 function kbCentralOn(){ try{ return lsGet(kbCentralKey())!=='0'; }catch(_){ return true; } }
-function kbCentralSet(on){ lsSet(kbCentralKey(), on?'1':'0'); try{ lastSig=''; if(typeof renderFlow==='function') renderFlow(); }catch(_){ } }
+// 11/12: terceira forma de ver — a MESA (73-mesa-central): objetivos, tarefas e especialistas ligados à mão. Só nas Minhas.
+function kbCentralMesa(team){ try{ return !team && lsGet(kbCentralKey())==='mesa' && typeof mzCentralHtml==='function'; }catch(_){ return false; } }
+function kbCentralSet(on){ lsSet(kbCentralKey(), on==='mesa'?'mesa':on?'1':'0'); try{ lastSig=''; if(typeof renderFlow==='function') renderFlow(); }catch(_){ } }
 // o quadro vale na Execução ("Em aberto") e na aba Tarefas do alcance; Concluídas/"por dia" continuam lista
 function kbCentralNow(team){ return kbCentralOn() && (team || (flowScope!=='done' && flowGroupBy!=='day')); }
 // redesenho 05/11 (mock 8PqZkMp5): as MESMAS 5 etapas do Meu trabalho, na ordem do trabalho — Na fila → Rodando →
@@ -219,13 +225,17 @@ const KB_REMAP={ rascunho:'fila', praberto:'prontas', hoje:'concluidas', anterio
 const KB_LABEL={ fila:'Na fila', andamento:'Rodando', aguardando:'Precisa de você', prontas:'Pra revisar', concluidas:'Entregues' };
 function kbColsDe(team){ return KB_CENTRAL_COLS.map(k=>kbCol(k, { label:(team&&k==='aguardando')?'Precisa de alguém':KB_LABEL[k], cap:k==='concluidas'?12:0 })); }
 function kbRemap(vms){ (vms||[]).forEach(v=>{ if(v && KB_REMAP[v.col]) v.col=KB_REMAP[v.col]; }); return vms; }
+// o botão da MESA — um só, usado na barra da Central (22) e no par Lista | Quadro daqui
+function kbMesaBtnHtml(team, dis){ if(team || typeof mzCentralHtml!=='function') return ''; const mesa=kbCentralMesa(false) && kbCentralNow(false);
+  return `<button type="button" class="fvic${mesa?' on':''}" data-kbview="mesa" title="Mesa — objetivos, tarefas e especialistas que você arrasta e liga" aria-label="ver em mesa" aria-pressed="${mesa}"${dis?' disabled':''}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.8" y="5.8" width="4.4" height="4.4" rx="1.2"/><rect x="9.8" y="2.2" width="4.4" height="4.4" rx="1.2"/><rect x="9.8" y="9.4" width="4.4" height="4.4" rx="1.2"/><path d="M6.2 8c1.8 0 1.8-3.6 3.6-3.6M6.2 8c1.8 0 1.8 3.6 3.6 3.6" stroke-linecap="round"/></svg></button>`; }
 // botões Lista | Quadro (a barra da Central e a do alcance usam o mesmo par)
 function kbToggleHtml(team){
-  const on=kbCentralNow(team);
-  return `<span class="kb-tog" role="group" aria-label="ver como"><button type="button" class="fvic${on?'':' on'}" data-kbview="list" title="Lista — ordenável, uma ação por linha" aria-label="ver em lista" aria-pressed="${!on}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h10" stroke-linecap="round"/></svg></button>`+
-    `<button type="button" class="fvic${on?' on':''}" data-kbview="board" title="Quadro — colunas por situação" aria-label="ver em quadro" aria-pressed="${on}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="3" width="3.4" height="10" rx="1"/><rect x="6.9" y="3" width="3.4" height="6.5" rx="1"/><rect x="11.3" y="3" width="3.4" height="8.4" rx="1"/></svg></button></span>`;
+  const mesa=kbCentralMesa(team) && kbCentralNow(team), on=kbCentralNow(team) && !mesa;
+  return `<span class="kb-tog" role="group" aria-label="ver como">${typeof cmdcBtnHtml==='function'?cmdcBtnHtml():''}<button type="button" class="fvic${on?'':' on'}" data-kbview="list" title="Lista — ordenável, uma ação por linha" aria-label="ver em lista" aria-pressed="${!on}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h10" stroke-linecap="round"/></svg></button>`+
+    `<button type="button" class="fvic${on?' on':''}" data-kbview="board" title="Quadro — colunas por situação" aria-label="ver em quadro" aria-pressed="${on}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="3" width="3.4" height="10" rx="1"/><rect x="6.9" y="3" width="3.4" height="6.5" rx="1"/><rect x="11.3" y="3" width="3.4" height="8.4" rx="1"/></svg></button>`+
+    kbMesaBtnHtml(team)+`</span>`;
 }
-function kbToggleWire(root){ (root||document).querySelectorAll('[data-kbview]').forEach(b=>b.onclick=()=>{ const on=b.dataset.kbview==='board'; if(!on && typeof flowView!=='undefined' && flowView!=='table'){ flowView='table'; lsSet('flowView','table'); } kbCentralSet(on); }); }
+function kbToggleWire(root){ (root||document).querySelectorAll('[data-kbview]').forEach(b=>b.onclick=()=>{ const v=b.dataset.kbview, on=v==='board'; if(v==='conversa' && typeof cmdcVai==='function') return cmdcVai('conversa'); if(v==='list' && typeof flowView!=='undefined' && flowView!=='table'){ flowView='table'; lsSet('flowView','table'); } kbCentralSet(v==='mesa'?'mesa':on); }); }
 // Minhas: tarefas desta máquina (já filtradas pela Central) + do time "com você" e "livres" (as mesmas seções da lista)
 function kbCentralMinhasHtml(tasks){
   const vms=(tasks||[]).map(kbLocalVm);
@@ -241,6 +251,7 @@ function kbCentralMinhasHtml(tasks){
     ((typeof state!=='undefined'&&state.tasks)||[]).filter(t=>!ids.has(t.id) && typeof taskIsDone==='function' && taskIsDone(t) && t.status!=='cancelled' && modTs(t.finishedAt, t.updatedAt)>=lim && (!q || String(t.title||'').toLowerCase().includes(q) || String(t.issueCode||'').toLowerCase().includes(q)))
       .forEach(t=>{ const v=kbLocalVm(t); v.col='concluidas'; vms.push(v); }); }
   const cols=kbGroup(kbRemap(vms), kbColsDe(false));
+  if(kbCentralMesa(false)) return { n:Math.max(1, vms.length), html:mzCentralHtml(vms), vms }; // a mesa nunca é "vazia": ela começa pelo objetivo
   return { n:cols.reduce((a,c)=>a+c.n, 0), html:kbBoardHtml({ id:'central', label:'quadro da Central', cols, card:vm=>kbCardHtml(vm, KB_IC()), empty:kbEmpty, more:kbMore }), vms };
 }
 // Do time / Org toda: o alcance + os chips/projeto/pessoa da barra do 71
@@ -314,7 +325,8 @@ function kbHandlers(vms, after){
       if(act==='release'){ await tsRelease(ct); teamFetchedAt=0; if(after) after(); return; }
     } };
 }
-function kbWireCentral(el, vms){ const b=el&&el.querySelector('.kb-board'); if(b) kbWire(b, kbHandlers(vms, ()=>{ lastSig=''; if(typeof caRerender==='function') caRerender(); })); }
+function kbWireCentral(el, vms){ const b=el&&el.querySelector('.kb-board'), h=kbHandlers(vms, ()=>{ lastSig=''; if(typeof caRerender==='function') caRerender(); }); if(b) kbWire(b, h);
+  if(el && el.querySelector('#mz') && typeof mzWire==='function') mzWire(el, vms, h); }
 function kbWireTeam(el, vms){ const b=el&&el.querySelector('.kb-board'); if(b) kbWire(b, kbHandlers(vms, ()=>{ teamPaintSig=''; renderTeamBoard(); })); }
 function kbRepaintActive(){ try{ if(typeof activeIs==='function' && activeIs('team')){ teamPaintSig=''; renderTeamBoard(); } else { lastSig=''; if(typeof renderFlow==='function') renderFlow(); } }catch(_){ } }
 // as provas do lote chegaram (70): redesenha o quadro aberto (Central ou Time) — sem laço novo

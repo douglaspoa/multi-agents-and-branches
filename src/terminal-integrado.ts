@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { evidenceExists, type Orchestrator } from "./orchestrator.ts";
+import { evidenceExists, WEB_VIDEO, type Orchestrator } from "./orchestrator.ts";
 import { parseSkillMd, skillsDir } from "./learn.ts";
 import { norm } from "./req-map.ts";
 import { ASK_STYLE } from "./ask-style.ts";
@@ -299,7 +299,7 @@ export const STARFORK_COMMANDS: StarforkCommand[] = [
       `O humano pediu pra levar esta tarefa do Starfork pra etapa: "$ARGUMENTS".\n` +
       `Comece chamando a tool task_status (MCP cardume) pra ver requisitos, provas e o que falta.\n` +
       `- construir: implemente o que ainda falta dos requisitos do .cardume/TASK.yaml; ao parar, use suggest_replies.\n` +
-      `- provar: rode os testes do projeto; produza as provas que faltam em .cardume/artifacts (saídas e prints REAIS, nada mockado); ` +
+      `- provar: rode os testes do projeto; produza as provas que faltam em .cardume/artifacts (saídas e prints REAIS, nada mockado); ${WEB_VIDEO} ` +
       `atualize .cardume/artifacts/requirements.json (status "done" + evidence com os arquivos) e chame map_requirement pra cada requisito; ` +
       `chame task_status de novo e, se não faltar nada, set_status com status "review" e uma nota do que foi provado. Se faltar algo que você não consegue provar, diga exatamente o quê.\n` +
       `- entregar: confira as provas (starfork status); se tudo provado, abra o PR (starfork pr); senão diga o que falta.\n` +
@@ -427,7 +427,7 @@ export function shellInstructions(): string {
   return `# Starfork — terminal integrado desta tarefa\n` +
     `Você roda dentro do terminal de uma tarefa do Starfork (o humano conversa com você pelo app).\n` +
     `- A tarefa (objetivo, requisitos, entregáveis, escopo) está em .cardume/TASK.yaml — leia antes de começar.\n` +
-    `- Provas vão em .cardume/artifacts (requirements.json com status "done" + evidence apontando pra arquivos reais).\n` +
+    `- Provas vão em .cardume/artifacts (requirements.json com status "done" + evidence apontando pra arquivos reais). ${WEB_VIDEO}\n` +
     `- Arquivos que o humano anexa chegam como caminhos @.cardume/refs/<arquivo> — leia-os antes de responder.\n` +
     `- Pra falar com o Starfork use as ferramentas do MCP "cardume" (se a sua IA tiver) OU estes comandos no shell (mesmo efeito):\n` +
     SHELL_COMMANDS.map((c) => `  - \`${c.cmd}\` — ${c.desc} (= ${c.tool})`).join("\n") + "\n" +

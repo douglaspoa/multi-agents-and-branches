@@ -7,6 +7,13 @@ if (argv.includes("--version")) { console.log("9.9.9 (Claude Code FALSO)"); proc
 if (argv.includes("--help")) { console.log("--resume --permission-mode --model --append-system-prompt --mcp-config"); process.exit(0); }
 const prompt = val("-p") || "", sys = val("--system-prompt") || "";
 const out = (result) => { console.log(JSON.stringify({ type: "result", subtype: "success", result, session_id: "fake", total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 } })); process.exit(0); };
+// ---------- VIA RÁPIDA (15/12): uma linha JSON com a ação, ou {"k":"agente"} — como o modelo rápido de verdade responderia
+if (/via rápida do Starfork/.test(sys)) { const ped = (/PEDIDO: (.*)$/m.exec(prompt) || [])[1] || "", refs = [...prompt.matchAll(/^- (\S+) · /gm)].map((m) => m[1]);
+  appendFileSync(process.env.STUB_LOG, JSON.stringify({ rapida: true, pedido: ped, promptLen: prompt.length, refs: refs.length, tools: val("--tools"), model: val("--model") }) + "\n");
+  if (/via rapida abre a primeira/i.test(ped)) out(JSON.stringify({ k: "abrir", alvo: refs[0] || "" }));
+  if (/via rapida o que me espera/i.test(ped)) out('{"k":"espera"}');
+  if (/via rapida inventa/i.test(ped)) out('{"k":"abrir","alvo":"ZZ-999"}');
+  out('{"k":"agente"}'); }
 if (!/Comando do Starfork/.test(sys)) out("ok");
 // ---------- AGENTE (tem --mcp-config): em vez de um modelo, um roteiro que USA A PONTE de verdade como o servidor MCP usaria
 if (argv.includes("--mcp-config")) {
