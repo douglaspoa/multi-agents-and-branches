@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
 const JS = read('js/77-meu-projetos.js'), SEM = read('js/76-casca-semana.js'), TL = read('js/60-terminal-layout.js'), HTML = read('index.html'), CSS = read('css/99-meu-projetos.css'), UTIL = read('js/00-util.js');
 const P = new Function(JS.slice(JS.indexOf('// @mp-puro-inicio'), JS.indexOf('// @mp-puro-fim'))
-  + '\nreturn { MP_MARCOS, MP_VOCE_ST, MP_REV_ST, mpSecao, mpSt, mpRitmo, mpProgresso, mpProgressoTx, mpProgressoDeOnde, mpMarco, mpMediana, mpDur, mpMinTx, mpFaltaTx, mpAgEstado, mpLevas, mpLeva, mpLevaTx, mpAgPct, mpDiasAtras, mpSeq, mpGrupos, mpPlacar, mpBate, mpColunas, mpPeso };')();
+  + '\nreturn { MP_MARCOS, MP_VOCE_ST, MP_REV_ST, mpSecao, mpSt, mpRitmo, mpProgresso, mpProgressoTx, mpRestaTx, mpProgressoDeOnde, mpMarco, mpMediana, mpDur, mpMinTx, mpFaltaTx, mpAgEstado, mpLevas, mpLeva, mpLevaTx, mpAgPct, mpDiasAtras, mpSeq, mpGrupos, mpPlacar, mpBate, mpColunas, mpPeso };')();
 const MIN = 60000, DIA = 86400000;
 const AGORA = new Date(2026, 11, 15, 15, 0, 0).getTime(); // terça, 15h (hora local)
 const T = (o) => Object.assign({ repo: '/p/loja', proj: 'loja', id: 'x', title: 'Tarefa', status: 'queued', flag: null, asks: 0, busy: false, term: false, mins: 0, estMin: 0, estLo: 0, estHi: 0, projMed: 0, projLo: 0, projHi: 0, projN: 0, fase: 0, lastTs: 0, createdAt: 1, finishedAt: 0, prUrl: null, agentes: [] }, o);
@@ -179,7 +179,7 @@ test('ligação: a tela nova é a padrão, a lista continua, e os atalhos de apr
   assert.match(SEM, /function meuSelId\(\)\{ if\(typeof mpAtivo==='function' && mpAtivo\(\)\) return '';/);
   assert.match(SEM, /if\(typeof mpWire==='function'\) mpWire\(pg\);/);
   assert.match(JS, /function mpVista\(\)\{ return lsGet\('meu:vista'\)==='lista'\?'lista':'projetos'; \}/);
-  assert.match(TL, /\$\{typeof agFaixaSlot==='function'\?agFaixaSlot\(t\):''\}\$\{termSlotHtml\(t\)\}/, 'a faixa de agentes fica em cima do terminal');
+  assert.match(TL, /tlProgSlot\(t\):''\}\$\{typeof agFaixaSlot==='function'\?agFaixaSlot\(t\):''\}\$\{termSlotHtml\(t\)\}/, 'a faixa de agentes fica em cima do terminal');
   assert.match(TL, /agFaixaPaint\(t\); agFaixaBusca\(\);/);
 });
 
@@ -198,4 +198,22 @@ test('visual: só tokens, foco único e movimento desligável', () => {
   for (const m of CSS.matchAll(/:focus-visible\{([^}]*)\}/g)) assert.match(m[1], /^outline:2px solid transparent;box-shadow:var\(--ring(-inset)?\)$/);
   assert.match(CSS, /@media \(prefers-reduced-motion:reduce\)\{[^}]*\.mplive/);
   assert.ok(!JS.includes('✦'), 'sem o glifo de estrela');
+});
+
+test('conversa: o que falta aparece mesmo com um agente só, como faixa quando a base é o costume', () => {
+  const h=(mins)=>P.mpRestaTx(P.mpProgresso(T({ mins, projMed:46, projLo:22, projHi:72, projN:40 })));
+  assert.equal(h(10), 'deve faltar de 12 min a 1h02');
+  assert.equal(h(30), 'deve faltar até ~42 min');
+  assert.equal(h(72), 'no limite do costume daqui');
+  assert.match(h(90), /já passou do costume/);
+  assert.equal(P.mpRestaTx(P.mpProgresso(T({ mins:10, estMin:40 }))), 'falta ~30 min');
+  assert.equal(P.mpRestaTx(P.mpProgresso(T({}))), 'sem previsão ainda');
+});
+test('barra do terminal: "esperando você" some quando a IA voltou a trabalhar, e o pedido de permissão continua', () => {
+  const f=TL.slice(TL.indexOf('function tlSysNote(t){'), TL.indexOf('\n}\n', TL.indexOf('function tlSysNote(t){'))+3);
+  const nota=(evs, busy)=>new Function('termEvents','t', f+'return tlSysNote(t);')(()=>evs, { id:'a', busy });
+  const N=(x)=>({ agent:'Sistema', type:'note', text:'⏸ esperando você no terminal: '+x }), idle=N('Claude is waiting for your input'), perm=N('Claude needs your permission');
+  assert.equal(nota([idle], true), ''); assert.match(nota([idle], false), /esperando você/);
+  assert.equal(nota([idle, { agent:'dev', type:'bash', text:'ls' }], false), '');
+  assert.match(nota([perm], true), /permission/);
 });

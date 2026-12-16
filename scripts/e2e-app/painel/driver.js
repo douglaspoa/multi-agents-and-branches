@@ -73,10 +73,14 @@ try{
   linha(card('loja-web'), 'Carrinho lento').querySelector('[data-mpabrir]').click();
   const trocou=await until(()=>/loja-web$/.test(state.repo||'') && /^task:carrinho/.test(String(activeTab)), 25000);
   await ok('abrir: clicar na tarefa de outro projeto troca de projeto e abre a tarefa', !!trocou, 'repo='+String(state.repo).split('/').pop()+' aba='+activeTab);
+  // um agente só: a conversa mostra o progresso e o que falta (16/12)
+  { const pr=await until(()=>{ const f=document.getElementById('tlProg'); return f && f.querySelector('.tlprog-l') ? f : null; }, 30000), r=pr&&pr.getBoundingClientRect();
+    await ok('conversa: tarefa de um agente só mostra andamento e previsão', !!pr && /de trabalho ·/.test(tx(pr)) && r.height>15 && r.height<48, pr?tx(pr)+' · altura='+Math.round(r.height):'sem faixa'); await foto('depois-9-conversa'); }
   // a faixa de agentes em cima do terminal da tarefa
   await switchToProjectTask(repoApi, 'frete');
   const faixa=await until(()=>{ const f=document.getElementById('tlAgentes'); return f && f.querySelector('.mprace') ? f : null; }, 30000);
   await ok('terminal: a tarefa aberta mostra a corrida dos agentes em cima do terminal', !!faixa && /5 agentes/.test(tx(faixa)) && faixa.dataset.task==='frete', faixa?tx(faixa.querySelector('.mprace-h')):'sem faixa · aba='+activeTab+' termView='+(typeof termViewOf==='function'&&T('frete')?!!termViewOf(T('frete')):'?'));
+  { const pr=document.getElementById('tlProg'), l=pr&&pr.querySelector('.tlprog-l'); await ok('conversa: % e previsão cabem na linha, junto da corrida dos agentes', !!l && /\d+%/.test(tx(l)) && l.scrollWidth<=l.clientWidth+1, l?tx(l):'sem faixa'); }
   if(faixa){ const b=faixa.querySelector('[data-mpracetg]'); if(b.getAttribute('aria-expanded')!=='true'){ b.click(); await sleep(400); }
     await ok('terminal: abrir a faixa mostra as raias sem tomar a tela do terminal', document.querySelectorAll('#tlAgentes .mplane').length===5 && document.getElementById('tlAgentes').getBoundingClientRect().height<330, 'altura='+Math.round(document.getElementById('tlAgentes').getBoundingClientRect().height));
     await sleep(1500); await foto('depois-8-terminal'); }

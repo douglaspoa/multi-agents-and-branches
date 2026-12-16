@@ -54,6 +54,14 @@ function mpProgressoTx(p){
   if(p.ate && p.feito<=p.ate) return de+' · passou '+mpMinTx(p.passou)+', ainda dentro da faixa prevista';
   return de+' · passou '+mpMinTx(p.passou)+' da previsão';
 }
+/** Quanto ainda falta, pra faixa da conversa. Sem previsão da tarefa é sempre uma FAIXA: o costume menos o que já foi. */
+function mpRestaTx(p){
+  if(p.base==='previsao') return p.passou?'passou '+mpMinTx(p.passou)+' da previsão':mpFaltaTx(p.falta);
+  if(p.base!=='historico') return 'sem previsão ainda';
+  if(p.passou) return 'já passou do costume daqui ('+mpFaixaTx(p)+')';
+  const lo=p.lo-p.feito, hi=p.hi-p.feito; if(hi<1) return 'no limite do costume daqui';
+  return lo>=1 && lo!==hi?'deve faltar '+mpFaixaTx({ lo, hi }):'deve faltar até ~'+mpMinTx(hi);
+}
 function mpProgressoDeOnde(p){ return p.base==='previsao'?'previsão feita ao criar a tarefa — é estimativa':p.base==='historico'?'faixa das '+p.n+' últimas entregas deste projeto — não é promessa':'ainda não há 3 entregas neste projeto pra comparar'; }
 /** Marcos da tarefa. atual = índice (0..3) do marco em que ela está; -1 = nem começou; 4 = todos passados (integrada).
  *  fase vem do banco: 1 teve atividade · 2 editou arquivo · 3 rodou comando depois de editar. */
@@ -263,7 +271,23 @@ function mpTick(){
 function mpLaco(){
   if(typeof document==='undefined' || document.hidden) return;
   if(typeof semAtiva==='function' && semAtiva()==='meu' && mpAtivo()) mpLoad(false);
-  agFaixaBusca();
+  agFaixaBusca(); tlProgBusca();
+}
+// ── o progresso da própria tarefa em cima do terminal (16/12: com um agente só a conversa não mostrava nem % nem previsão)
+function tlProgSlot(t){ const h=tlProgHtml(t); return `<div class="agfaixa tlprog" id="tlProg" data-task="${escA(t.id)}">${h}</div>`; }
+function tlProgHtml(t){
+  const d=MP.tasks.find(x=>x.id===t.id && x.repo===mpRepo()); if(!d || mpFim(t) || MP_REV_ST.includes(t.status)) return '';
+  const viva=typeof fwIsWorking==='function'?fwIsWorking(t):!!t.busy; if(!viva && !MP_RUN_ST.includes(t.status)) return '';
+  const p=mpProgresso(d), n=p.pct!=null?p.pct:p.aprox, pc=n==null?'':(p.base==='historico'?'~':'')+Math.round(n*100)+'%', m=MP_MARCOS[mpMarco(d)]||'Começando';
+  return `<div class="tlprog-l${viva?' viva':''}" title="${escA(mpProgressoTx(p)+' · '+mpProgressoDeOnde(p))}">${viva?'<i class="mplive" aria-hidden="true"></i>':'<i class="mpdot" aria-hidden="true"></i>'}<b class="tlprog-m">${esc(viva?m:'Parada em '+m.toLowerCase())}</b>`+
+    `<div class="mpt-bar${n==null?' semmed':''}${p.passou?' passou':''}" role="progressbar" aria-valuemin="0" aria-valuemax="100"${n!=null?` aria-valuenow="${Math.round(n*100)}"`:''} aria-label="progresso estimado da tarefa"><i style="--p:${(n||0).toFixed(3)}"></i></div>`+
+    (pc?`<span class="mpt-pct">${pc}</span>`:'')+`<span class="tlprog-t">${esc(mpMinTx(p.feito)+' de trabalho · '+mpRestaTx(p))}</span></div>`;
+}
+function tlProgPaint(t){ const el=$id('tlProg'); if(!el || el.dataset.task!==t.id) return; const h=tlProgHtml(t); if(el.__html!==h){ el.__html=h; el.innerHTML=h; } }
+async function tlProgBusca(){
+  const el=$id('tlProg'); if(!el || !el.parentElement || !el.parentElement.offsetParent) return;
+  if(Date.now()-MP.at>=12000) await mpLoad(false); // lê todos os projetos: aqui basta de vez em quando
+  const t=((typeof state!=='undefined'&&state.tasks)||[]).find(x=>x.id===el.dataset.task); if(t) tlProgPaint(t);
 }
 // ── a faixa de agentes em cima do terminal da tarefa
 function agFaixaSlot(t){ return `<div class="agfaixa" id="tlAgentes" data-task="${escA(t.id)}">${agFaixaHtml(t)}</div>`; }

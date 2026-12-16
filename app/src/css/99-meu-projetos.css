@@ -163,6 +163,11 @@
 .mprace-nota{margin:0;padding:6px 10px 10px;font-size:var(--fs-xs);color:var(--muted);border-top:1px solid var(--border)}
 
 /* a faixa em cima do terminal da tarefa */
+.tlprog-l{display:flex;align-items:center;gap:10px;min-width:0;padding:4px 4px;font-size:var(--fs-sm);color:var(--text-2)}
+.tlprog-l .tlprog-m{flex:none;color:var(--text);font-weight:650}
+.tlprog-l .mpt-bar{flex:1 1 120px;min-width:60px}
+.tlprog-l .tlprog-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tlprog-l:not(.viva) .mpt-bar i{opacity:.5;animation:none}
 .agfaixa:empty{display:none}
 .agfaixa{flex:none;margin:6px 10px 2px;min-width:0}
 .agfaixa .mplanes{max-height:min(228px,32vh);overflow:auto}
