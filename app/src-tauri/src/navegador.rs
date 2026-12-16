@@ -202,8 +202,7 @@ pub async fn snapshot_fmt(app: &tauri::AppHandle, r: SnapRect, jpeg: bool) -> Re
     let win = app.get_webview("main").ok_or("janela principal não encontrada")?;
     snapshot_of_fmt(&win, r, jpeg).await
 }
-/// PNG de um pedaço de QUALQUER webview do app (o principal, ou o navegador de uma aba — navexterno.rs).
-pub async fn snapshot_of(win: &tauri::Webview, r: SnapRect) -> Result<Vec<u8>, String> { snapshot_of_fmt(win, r, false).await }
+/// Imagem de um pedaço de QUALQUER webview do app (o principal, ou o navegador de uma aba — navexterno.rs).
 /// `jpeg`: quadro de vídeo (leve e rápido) em vez do PNG da prova.
 #[cfg(target_os = "macos")]
 pub async fn snapshot_of_fmt(win: &tauri::Webview, r: SnapRect, jpeg: bool) -> Result<Vec<u8>, String> {
