@@ -1,7 +1,7 @@
 /* MEU TRABALHO POR PROJETO + CORRIDA DOS AGENTES (15/12, 77-meu-projetos.js). Só tokens do tema.
    Ordem da tela: cabeçalho curto → placar do dia (4 números) → um card por projeto. Dentro do card, o que pede a pessoa
    vem primeiro; tarefa rodando é um bloco próprio com barra, marcos e a corrida dos sub-agentes. */
-.mp{--mp-r:20px;--mp-run:var(--accent);--mp-voce:var(--st-ask);--mp-rev:var(--st-review);--mp-fila:var(--muted);--mp-ok:var(--st-done)}
+.mp,.agfaixa{--mp-r:20px;--mp-run:var(--accent);--mp-voce:var(--st-ask);--mp-rev:var(--st-review);--mp-fila:var(--muted);--mp-ok:var(--st-done)}
 .mp .mpi,.agfaixa .mpi{width:14px;height:14px;flex:none}
 
 /* cabeçalho */
