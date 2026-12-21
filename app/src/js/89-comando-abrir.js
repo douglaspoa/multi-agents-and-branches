@@ -65,7 +65,7 @@ async function cmdAbrirDo(p, x, say){
       return say('Abri '+um.name+' ('+cmdAbrirTipo(um.name)+') da '+code+' no Starfork.'+(resto.length?' Tem mais '+resto.length+': '+resto.slice(0,6).map(a=>a.name).join(', ')+'. Diga qual quer ver.':''));
     }
     if(p.acao==='abrir_artefato'){
-      // artefato do Claude (página publicada no claude.ai) que a tarefa citou — abre numa aba daqui (90-artefatos-claude)
+      // artefato do Claude (página publicada no claude.ai) que a tarefa citou — abre numa aba daqui (89-zz-artefatos-claude)
       if(typeof artCarrega!=='function' || typeof artAbrir!=='function') return say('Não consigo abrir artefatos do Claude nesta versão.');
       try{ await artCarrega(true); }catch(_){ }
       const meus=artItens().filter(a=>a.taskId===x.id);

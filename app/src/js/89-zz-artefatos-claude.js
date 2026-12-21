@@ -1,4 +1,4 @@
-// Starfork — 90-artefatos-claude: ARTEFATOS DO CLAUDE dentro do Starfork (21/12, pedido do dono: "na central não
+// Starfork — 89-zz-artefatos-claude: ARTEFATOS DO CLAUDE dentro do Starfork (21/12, pedido do dono: "na central não
 // podemos ver artefatos ou abrir eles"). Os agentes publicam páginas no claude.ai e deixam o link na conversa. Aqui:
 //  - a lista deles (aba "Artefatos" + um bloco ao lado da conversa da Central), lida das falas das tarefas do
 //    projeto (Rust: artefatos_claude_listar) e da conversa do Comando;

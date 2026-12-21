@@ -1,9 +1,9 @@
-// ARTEFATOS DO CLAUDE dentro do Starfork (90-artefatos-claude, 21/12). Dados fictícios.
+// ARTEFATOS DO CLAUDE dentro do Starfork (89-zz-artefatos-claude, 21/12). Dados fictícios.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
-const src = read('js/90-artefatos-claude.js');
+const src = read('js/89-zz-artefatos-claude.js');
 const K = new Function(src.slice(src.indexOf('// @art-puro-inicio'), src.indexOf('// @art-puro-fim')) + '\nreturn { artNorm, artEh, artExtrai, artJunta, artNome, artTituloPagina, artFiltra, artHa, artLinhaHtml, artPaginaHtml, artLadoHtml, ART_LADO_MAX, artTarefaHtml, ART_RESUMO, artTipoArq };')();
 const U = (id) => 'https://claude.ai/artifact/' + id;
 
@@ -66,7 +66,7 @@ test('artefatos: o bloco ao lado da conversa — some sem artefato, mostra os ma
 test('artefatos: ligado no app — aba, lateral, Central, Comando e o login guardado só pro claude.ai', () => {
   const html = read('index.html');
   assert.match(html, /id="artefatosOverlay"[^>]*><div class="pgpage sempage" id="artefatosPage">/); assert.match(html, /id="artefatosBtn"/);
-  assert.ok(html.indexOf('js/90-artefatos-claude.js') > html.indexOf('js/89-comando.js'));
+  assert.ok(html.indexOf('js/89-zz-artefatos-claude.js') > html.indexOf('js/89-comando.js'));
   assert.match(html, /css\/99-artefatos-claude\.css/);
   assert.match(src, /VIEW_META\.artefatos=/); assert.match(src, /cvOpenTop\(\{ kind:'web', url:u \}/, 'abre numa aba do próprio app');
   assert.match(src, /addEventListener\('click',[\s\S]*data-cmdlk[\s\S]*\}, true\)/, 'link de artefato clicado em qualquer tela é capturado antes de ir pra fora');

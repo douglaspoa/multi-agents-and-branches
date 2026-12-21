@@ -24,7 +24,7 @@ test('comando: tarefas ao lado — sua vez, trabalhando, entregue hoje, nessa or
 
 test('comando: o painel traz as tarefas antes das pendências, e o botão diz o que esconde', () => {
   const cm = read('js/89-comando.js'), idx = read('index.html'), css = read('css/99-zz-leve.css');
-  assert.match(cm, /if\(lsGet\('cmdpainel'\)==='fechado'\) return '';[\s\S]{0,260}cmdTarefasHtml\(\):''\)\+\(typeof pdPainelHtml==='function'\?pdPainelHtml\(\):''\)/);
+  assert.match(cm, /if\(lsGet\('cmdpainel'\)==='fechado'\) return '';[\s\S]{0,260}cmdTarefasHtml\(\):''\)\+\(typeof artLadoCentral==='function'\?artLadoCentral\(\):''\)\+\(typeof pdPainelHtml==='function'\?pdPainelHtml\(\):''\)/);
   assert.match(cm, /'Mostrar tarefas e pendências':'Esconder tarefas e pendências'/);
   assert.match(idx, /89-comando-pendencias\.js"><\/script>\s*<script src="js\/89-comando-tarefas\.js"/);
   const sec = css.slice(css.indexOf('Comando: as tarefas ao lado')); assert.ok(sec.length > 800 && !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(sec), 'cor só por token');

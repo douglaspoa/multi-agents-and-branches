@@ -110,7 +110,7 @@ test('Semana (14/10): lateral em 3 grupos — Trabalho (+ Abertas) e Padrões do
   const mid = cut(html, '<div class="sbscroll" id="sbMid">', '<div class="sbfoot">');
   const ids = (h) => [...h.matchAll(/<button class="btn sbitem[^"]*" id="(\w+)"/g)].map((m) => m[1]);
   // Redesenho Leve (11/12): à vista fica só o essencial; o resto do time mora num grupo recolhível, depois das Abertas
-  assert.deepEqual(ids(cut(mid, 'id="sbGrpTrab"', 'id="sbAbertasH"')), ['comandoBtn', 'meuBtn', 'aprovarBtn']);
+  assert.deepEqual(ids(cut(mid, 'id="sbGrpTrab"', 'id="sbAbertasH"')), ['comandoBtn', 'meuBtn', 'aprovarBtn', 'artefatosBtn']);
   assert.deepEqual(ids(cut(mid, 'id="sbTimeTgl"', '</nav>')), ['semanaBtn', 'entregasBtn', 'issuesBtn', 'protoBtn', 'vigiaBtn']);
   assert.match(mid, /<button class="sbgrp sbgrpbtn" id="sbTimeTgl" aria-expanded="false" aria-controls="sbTime">Time[\s\S]*?<nav class="sbnav2" id="sbTime" aria-label="Time" hidden>/, 'Time recolhível, fechado de início');
   assert.ok(mid.indexOf('id="rail"') < mid.indexOf('id="sbTimeTgl"') && mid.indexOf('id="sbTimeTgl"') < mid.indexOf('id="sbPadTgl"'), 'ordem: Abertas, Time, Padrões');

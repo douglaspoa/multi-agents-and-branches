@@ -19,7 +19,7 @@
 .artrow:hover{border-color:var(--border-strong)}
 .artrow-m{flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:0;border-radius:var(--r-sm);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .artrow-m:hover{background:var(--accent-soft)}
-.artrow-m:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.artrow-m:focus-visible{outline:2px solid transparent;box-shadow:var(--ring)}
 .artrow-m b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .artrow-s{color:var(--muted);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .artrow-a{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -31,6 +31,6 @@
 .artcard .artrow-s{white-space:normal;line-height:1.45;max-width:62ch}
 .artcard.on{border-style:solid;background:var(--surface);cursor:pointer}
 .artcard.on:hover{border-color:var(--border-strong);background:var(--accent-soft)}
-.artcard.on:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.artcard.on:focus-visible{outline:2px solid transparent;box-shadow:var(--ring)}
 .artcard-a{margin-top:4px;color:var(--accent);font-weight:600;font-size:var(--fs-sm)}
 @media (max-width:720px){.artpg{padding:18px 16px 40px}.artrow-a{width:100%;justify-content:flex-end}}
