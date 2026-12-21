@@ -11,6 +11,7 @@ import { ghBin, netEnv, netTimeoutMs, run, sleep } from "./util/run.ts";
 import { notify } from "./util/notify.ts";
 import { taskToYaml } from "./util/yaml.ts";
 import { prepEpicTurn } from "./epic-context.ts";
+import { normalizeVideos, videoWhyExists, videosIn, WEB_VIDEO, webVideoGaps } from "./prova-video.ts";
 import { detectMobileProject, isMobileProject, mobileCleanup, mobileProofGaps, mobileTurnRelease, realDeps, UI_FILE_RE, type MobileDeps } from "./mobile.ts";
 import { Brain, extractJson, harvestWorktree, mergeMemNotes, notesInContext, readManifest, seedWorktree, writeManifest, type Note, type NoteInput } from "./memory.ts";
 import { execFileSync, spawn } from "node:child_process";
@@ -953,6 +954,11 @@ export class Orchestrator {
       if (isMobileProject(detectMobileProject(task.worktree))) {
         const uiChanged = (await this.changedFiles(task.worktree, task.base)).some((f) => UI_FILE_RE.test(f));
         reasons.push(...mobileProofGaps(list as never, uiChanged, (e) => evidenceExists(artDir, task.worktree, e)));
+      }
+      else {
+        // PROVA WEB: quem provou com print da tela também grava o vídeo navegando pelo que fez (ou diz por que não deu)
+        if (opts.runTests !== false) await normalizeVideos(artDir);
+        reasons.push(...webVideoGaps(list, (e) => evidenceExists(artDir, task.worktree, e), videosIn(artDir).length > 0, videoWhyExists(artDir)));
       }
     } catch { /* sem detecção/diff: fica só a regra geral */ }
     // runTests:false = consulta SEM efeito colateral (task_status no terminal): não roda a suíte (até 180s)
@@ -2918,8 +2924,8 @@ export class Orchestrator {
   }
 }
 
-/** Vídeo da prova na WEB (no celular é o `cardume mobile rec`): o teste acontecendo, não só a tela parada. */
-export const WEB_VIDEO = "Em app web, além do print, GRAVE UM VÍDEO CURTO do fluxo principal (até ~60 s, devagar o bastante pra um humano acompanhar): com Playwright, use `recordVideo: { dir, size: { width: 1280, height: 720 } }` no newContext e `slowMo` de ~300 ms, feche o context e copie o arquivo pra `.cardume/artifacts/proof-video.webm` (ou .mp4), e cite esse arquivo no evidence do requisito. Use só o que o projeto ou a máquina já tem; se não der pra gravar, diga o motivo e siga com o print. Nunca mostre senha ou chave no vídeo.";
+/** Vídeo da prova na WEB (no celular é o `cardume mobile rec`): o texto mora em src/prova-video.ts. */
+export { WEB_VIDEO };
 
 /** Pedido de ENTREGÁVEL sob demanda ("pedir prova/doc/testes") — o mesmo texto no modo automático e no terminal. */
 export function deliverPrompt(kind: "doc" | "tests" | "proof" | "all"): string {

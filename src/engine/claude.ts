@@ -10,6 +10,7 @@ import type { AgentEngine, AgentEvent, RunInput } from "./types.ts";
 import { ADVISOR_OFF_ENV, advisorArgs, advisorCostOf, advisorEnvBlocker, advisorEnvNote, advisorEventOf, advisorForRun, ADVISOR_NAME, claudeCliVersion, taskHasEvent, type Advisor } from "../advisor.ts";
 import { reasonRule } from "../change-reasons.ts";
 import { resumoRule } from "../resumo-padrao.ts";
+import { BROWSER_VIDEO_ARGS, browserVideoRule } from "../prova-video.ts";
 import { readAltConfig, ensureAltProxy } from "./altProxy.ts";
 import { protectArgs, protectEnabled, protectRule as protectRuleFor } from "./protect.ts";
 import { mobileRule } from "../mobile.ts";
@@ -310,6 +311,7 @@ export class ClaudeEngine implements AgentEngine {
           ? " NAVEGADOR (mcp__playwright__*): você tem um navegador REAL e VISÍVEL na tela, com PERFIL PERSISTENTE (logins ficam salvos entre execuções)."
           : " NAVEGADOR (mcp__playwright__*): você tem um navegador REAL rodando em SEGUNDO PLANO (sem janela — o humano NÃO vê a tela, só os seus screenshots), com PERFIL PERSISTENTE (logins ficam salvos entre execuções).") +
         " Use pra PROVAR o comportamento na UI de verdade — suba o app local desta branch, navegue até a página, clique, preencha e tire SCREENSHOTS salvando em .cardume/artifacts/proof.png (ou proof-<n>.png). NUNCA descreva a tela lendo o código: abra e olhe." +
+        browserVideoRule(join(input.cwd, ".cardume", "artifacts", "proof-video.mp4")) +
         (browserVisible
           ? " LOGIN / HUMANO NO MEIO: se a página exigir autenticação (login, 2FA, captcha, um formulário que só o humano tem os dados) — NÃO tente logar nem inventar credenciais. Navegue até a tela, tire um screenshot, e chame mcp__cardume__ask_human dizendo 'abri o navegador na tela X, faça login/preencha e me avise quando terminar' e AGUARDE. O humano usa a MESMA janela pra logar; quando ele responder, continue de onde parou — a sessão dele já estará ativa no navegador. Peça login UMA vez: o perfil persiste, então em rodadas seguintes você provavelmente já estará logado."
           : " LOGIN / HUMANO NO MEIO: se a página exigir autenticação (login, 2FA, captcha, dados que só o humano tem) — NÃO tente logar nem inventar credenciais. Como o navegador está em segundo plano, o humano não consegue usar a janela: tire um screenshot e chame mcp__cardume__ask_human pedindo que ele (1) ligue 'mostrar o navegador dos agentes' em Configurações e (2) responda 'ok'. Quando ele responder, FINALIZE o turno dizendo exatamente o que ficou pendente (a URL da tela de login) — na retomada o navegador abre visível e ele faz o login na sua janela. O perfil persiste: peça login UMA vez.")
@@ -377,6 +379,7 @@ export class ClaudeEngine implements AgentEngine {
                     "--browser", "chrome",
                     ...(browserVisible ? [] : ["--headless"]),
                     "--viewport-size", "1280,800",
+                    ...BROWSER_VIDEO_ARGS, // gravação do vídeo da prova (browser_start_video/browser_stop_video)
                     "--output-dir", join(input.cwd, ".cardume", "artifacts"),
                     // perfil PERSISTENTE por repo → você loga UMA vez e a sessão fica
                     // salva; em paralelo, cada tarefa ganha uma cópia própria (ver browserProfileFor)
