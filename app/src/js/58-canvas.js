@@ -23,7 +23,7 @@ function cvViewTarget(t){ if(!t) return null; if(cvInSplit(t.id) || ['web','devi
 function cvTitleOf(tab){
   if(!tab) return '';
   if(tab.kind==='task'){ const t=cvTask(tab.taskId); return t?t.title:(tab.title||'demanda'); }
-  if(tab.kind==='web'){ if(tab.app){ const t=cvTask(tab.taskId); return 'app · '+(t?t.title:'demanda'); } const s=cvSiteUrl(tab.url); return s?(s.video?'vídeo · ':'')+s.host:'Navegador'; }
+  if(tab.kind==='web'){ if(tab.app){ const t=cvTask(tab.taskId); return 'app · '+(t?t.title:'demanda'); } if(typeof artEh==='function' && artEh(tab.url)) return artTituloAba(tab.url); const s=cvSiteUrl(tab.url); return s?(s.video?'vídeo · ':'')+s.host:'Navegador'; }
   if(tab.kind==='device'){ const t=cvTask(tab.taskId); return 'Simulador · '+(t?t.title:''); }
   if(tab.kind==='quadro') return (typeof qdTitleOf==='function')?qdTitleOf(tab):'Quadro';
   if(tab.kind==='doc'){ if(tab.ref) return String(tab.ref).slice(String(tab.ref).indexOf(':')+1).split('/').pop(); const t=cvTask(tab.taskId); return 'Documento · '+(t?t.title:''); }

@@ -17,18 +17,19 @@ const MR = new Function('esc', 'escA', cut(read('js/79-previa-mira.js'), '// @mr
 
 // ---------------- etapas ----------------
 test('etapas: 5, na ordem do mock, ⌘ fixo por etapa; PR mora na Revisão; não-código esconde Código e Revisão', () => {
-  assert.deepEqual(TE.TE_STEPS.map((s) => s.n), ['Conversa', 'Código explicado', 'Revisão', 'Prévia', 'Entrega']);
+  assert.deepEqual(TE.TE_STEPS.map((s) => s.n), ['Conversa', 'Código explicado', 'Revisão', 'Prévia', 'Entrega', 'Artefatos']);
   assert.equal(TE.teStepOfMode('pr'), 'revisao');
   assert.equal(TE.teStepOfMode('codigo'), 'codigo');
   assert.equal(TE.teStepOfMode('qualquer'), 'conversa');
-  assert.deepEqual(TE.teStepsOf(true).map((s) => [s.k, s.key]), [['conversa', 1], ['previa', 4], ['entrega', 5]]);
+  assert.deepEqual(TE.teStepsOf(true).map((s) => [s.k, s.key]), [['conversa', 1], ['previa', 4], ['entrega', 5], ['artefatos', 6]]);
   assert.ok(TE.TE_RAIL_W <= 176, 'lateral estreita (terminal ≥ 100 colunas a 1000 px)');
 });
 test('atalho: ⌘1–5 no Mac MESMO no terminal; Ctrl fora do Mac, menos no terminal; shift/alt não', () => {
   const k = (key, o) => Object.assign({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }, o);
   assert.equal(TE.teStepKey(k('2', { metaKey: true }), true, true), 1);
   assert.equal(TE.teStepKey(k('5', { metaKey: true }), true, false), 4);
-  assert.equal(TE.teStepKey(k('6', { metaKey: true }), true, false), -1);
+  assert.equal(TE.teStepKey(k('6', { metaKey: true }), true, false), 5);
+  assert.equal(TE.teStepKey(k('7', { metaKey: true }), true, false), -1);
   assert.equal(TE.teStepKey(k('1', { ctrlKey: true }), true, false), -1, 'Ctrl no Mac é do terminal');
   assert.equal(TE.teStepKey(k('1', { ctrlKey: true }), false, false), 0);
   assert.equal(TE.teStepKey(k('1', { ctrlKey: true }), false, true), -1, 'Linux/Windows com o foco no terminal: Ctrl+1 fica com o shell');

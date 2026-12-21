@@ -9,6 +9,7 @@ import type { ApprovalMode } from "../types.ts";
 import type { AgentEngine, AgentEvent, RunInput } from "./types.ts";
 import { ADVISOR_OFF_ENV, advisorArgs, advisorCostOf, advisorEnvBlocker, advisorEnvNote, advisorEventOf, advisorForRun, ADVISOR_NAME, claudeCliVersion, taskHasEvent, type Advisor } from "../advisor.ts";
 import { reasonRule } from "../change-reasons.ts";
+import { resumoRule } from "../resumo-padrao.ts";
 import { readAltConfig, ensureAltProxy } from "./altProxy.ts";
 import { protectArgs, protectEnabled, protectRule as protectRuleFor } from "./protect.ts";
 import { mobileRule } from "../mobile.ts";
@@ -319,7 +320,7 @@ export class ClaudeEngine implements AgentEngine {
     const baseline =
       `${adjustRule}Leia .cardume/TASK.yaml e execute a tarefa. ${roleInstr}${refRule}${envRule}${knowledgeRule}${specGapRule}${scratchRule}${previewRule}${planRule}${prRule}` +
       ` Você tem as tools mcp__cardume__ask_human (pergunte ao humano em caso de dúvida e aguarde) e` +
-      ` mcp__cardume__claim (reivindique um caminho antes de editar fora do seu escopo).${ASK_STYLE}${editRule}${askRule}${artifactRule}${reqProofRule}${reasonRuleTx}${integrityRule}${groundRule}${doneRule}${parallelRule}${browserRule}${mobRule}`;
+      ` mcp__cardume__claim (reivindique um caminho antes de editar fora do seu escopo).${ASK_STYLE}${editRule}${askRule}${artifactRule}${resumoRule(input.role, input.spec.kind)}${reqProofRule}${reasonRuleTx}${integrityRule}${groundRule}${doneRule}${parallelRule}${browserRule}${mobRule}`;
     // Modo "resume": continua a sessão existente com uma instrução nova do humano.
     // promptOverride: turno fresco com um pedido específico (ex.: gerar entregável).
     // groundRule/parallelRule valem pra TODO turno (pipeline, chat/resume e

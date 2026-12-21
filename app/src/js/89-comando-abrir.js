@@ -2,7 +2,7 @@
 // ambiente". O agente abre a coisa numa ABA do Starfork — o código na aba da tarefa (modo Código, no arquivo), o que
 // foi entregue (imagem, PDF, vídeo, documento) na aba Documento e o ambiente/simulador nas abas do canvas. Vira a aba da vez (ou divide a
 // tela, quando a aba aberta aceita dividir). Nada abre fora do app.
-const CMD_ABRIR=new Set(['abrir_codigo','abrir_entrega','abrir_ambiente','abrir_simulador']);
+const CMD_ABRIR=new Set(['abrir_codigo','abrir_entrega','abrir_artefato','abrir_ambiente','abrir_simulador']);
 
 // @abrir-puro-inicio
 const cmdAbrirN=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -63,6 +63,19 @@ async function cmdAbrirDo(p, x, say){
       const um=r.um||r.varios[0], resto=(r.varios||[]).filter(a=>a!==um);
       if(!cmdAbrirAba({ kind:'doc', taskId:x.id, ref:'art:'+um.name })){ if(typeof openArtifact==='function') openArtifact(x.id, um.name); else return say('Não consegui abrir '+um.name+' aqui.'); }
       return say('Abri '+um.name+' ('+cmdAbrirTipo(um.name)+') da '+code+' no Starfork.'+(resto.length?' Tem mais '+resto.length+': '+resto.slice(0,6).map(a=>a.name).join(', ')+'. Diga qual quer ver.':''));
+    }
+    if(p.acao==='abrir_artefato'){
+      // artefato do Claude (página publicada no claude.ai) que a tarefa citou — abre numa aba daqui (90-artefatos-claude)
+      if(typeof artCarrega!=='function' || typeof artAbrir!=='function') return say('Não consigo abrir artefatos do Claude nesta versão.');
+      try{ await artCarrega(true); }catch(_){ }
+      const meus=artItens().filter(a=>a.taskId===x.id);
+      if(!meus.length) return say('A '+code+' não citou nenhum artefato do Claude na conversa.');
+      const r=/^(o |um |a )?(artefato|artefatos|pagina|link)( do claude)?$/.test(cmdAbrirN(q))?{ um:meus[0] }:(q?cmdAbrirEscolhe(meus, a=>a.nome, q):{ um:meus[0] });
+      if(r.nenhum) return say('A '+code+' não publicou nenhum artefato parecido com “'+q+'”. Ela citou: '+meus.slice(0,8).map(a=>a.nome).join(', ')+'.');
+      if(r.varios && r.varios.length>1) return say('Qual deles? A '+code+' citou '+r.varios.length+' artefatos assim: '+r.varios.slice(0,8).map(a=>a.nome).join(', ')+'.');
+      const um=r.um||r.varios[0], resto=meus.filter(a=>a!==um);
+      if(!artAbrir(um.url)) return say('Não consegui abrir o artefato '+um.nome+' aqui.');
+      return say('Abri o artefato '+um.nome+' da '+code+' numa aba do Starfork.'+(resto.length?' Ela citou mais '+resto.length+': '+resto.slice(0,6).map(a=>a.nome).join(', ')+'.':''));
     }
     if(p.acao==='abrir_ambiente'){ return say(cmdAbrirAba({ kind:'web', taskId:x.id, app:true })?'Abri o ambiente da '+code+' numa aba do Starfork. Se ele ainda não estiver no ar, a aba mostra como subir.':'Não consegui abrir a aba do ambiente da '+code+'.'); }
     if(p.acao==='abrir_simulador'){ return say(cmdAbrirAba({ kind:'device', taskId:x.id })?'Abri o simulador da '+code+' numa aba do Starfork.':'Não consegui abrir o simulador da '+code+'.'); }

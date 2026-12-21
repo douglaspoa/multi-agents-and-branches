@@ -61,6 +61,7 @@
 <link rel="stylesheet" href="css/99-verificacao.css">
 <link rel="stylesheet" href="css/99-prototipo.css">
 <link rel="stylesheet" href="css/99-vigia.css">
+<link rel="stylesheet" href="css/99-artefatos-claude.css">
 <link rel="stylesheet" href="css/99-chat-md.css">
 <link rel="stylesheet" href="css/99-prototipo-ia.css">
 <link rel="stylesheet" href="css/99-quadro.css">
@@ -90,6 +91,7 @@
         <button class="btn sbitem" id="comandoBtn" title="Comando — pergunte como estão os agentes e mande fazer, de um lugar só (⌘J)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M8 2.2 9.3 6.7 13.8 8 9.3 9.3 8 13.8 6.7 9.3 2.2 8 6.7 6.7z" stroke-linejoin="round"/></svg><span class="sbl">Comando</span><span class="sbcnt q" id="comandoCnt" hidden></span></button>
         <button class="btn sbitem" id="meuBtn" data-sbgo="meu" title="Meu trabalho — o que precisa de mim, minha semana e o que mandei pro time"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M2.6 7.4 8 2.9l5.4 4.5V13a.6.6 0 0 1-.6.6H9.6V10H6.4v3.6H3.2a.6.6 0 0 1-.6-.6z" stroke-linejoin="round"/></svg><span class="sbl">Meu trabalho</span><span class="sbcnt" id="meuCnt" hidden></span></button>
         <button class="btn sbitem" id="aprovarBtn" data-sbgo="aprovar" title="Para aprovar — o que terminou com as provas: ver, aprovar ou pedir alteração sem abrir a tarefa"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M8 1.9l4.7 1.8v3.6c0 3.1-2.1 5.5-4.7 6.8-2.6-1.3-4.7-3.7-4.7-6.8V3.7z" stroke-linejoin="round"/><path d="m5.8 8 1.6 1.6L10.4 6.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sbl">Para aprovar</span><span class="sbcnt q ap" id="aprovarCnt" hidden></span></button>
+        <button class="btn sbitem" id="artefatosBtn" data-sbgo="artefatos" title="Artefatos — as páginas que os agentes publicaram no Claude; abrem aqui dentro"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><rect x="2.4" y="2.6" width="11.2" height="10.8" rx="1.8"/><path d="M2.4 5.8h11.2M5.2 8.6h5.6M5.2 10.8h3.4" stroke-linecap="round"/></svg><span class="sbl">Artefatos</span></button>
       </nav>
       <div class="sbsubgrp" id="sbAbertasH">Abertas</div>
       <div id="rail" aria-labelledby="sbAbertasH"></div>
@@ -746,6 +748,8 @@
 <div class="overlay fwoverlay pgov" id="protoOverlay" style="display:none"><div class="pgpage" id="protoPage"></div></div>
 <!-- 88-vigia: Vigia de PRs — repositórios vigiados, PRs abertos e os achados de cada um (aba, nunca modal) -->
 <div class="overlay fwoverlay pgov" id="vigiaOverlay" style="display:none"><div class="pgpage sempage" id="vigiaPage"></div></div>
+<!-- 90-artefatos-claude: os artefatos do Claude citados nas conversas — lista e abrir aqui dentro (aba, nunca modal) -->
+<div class="overlay fwoverlay pgov" id="artefatosOverlay" style="display:none"><div class="pgpage sempage" id="artefatosPage"></div></div>
 <!-- Planos (82-planos): Grátis × Pro × Empresa — aba, nunca modal -->
 <div class="overlay fwoverlay pgov" id="planosOverlay" style="display:none"><div class="pgpage" id="planosPage"></div></div>
 
@@ -881,6 +885,7 @@
 <script src="js/89-comando-vivo.js"></script>
 <script src="js/89-comando-celular.js"></script>
 <script src="js/88-vigia.js"></script>
+<script src="js/90-artefatos-claude.js"></script>
 <script src="js/99-e2e.js"></script>
 </body>
 </html>

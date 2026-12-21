@@ -1,0 +1,36 @@
+/* Starfork — Artefatos do Claude (21/12): a aba com a lista e o bloco ao lado da conversa da Central */
+.artpg{max-width:1040px;width:100%;margin:0 auto;padding:26px 28px 60px;display:flex;flex-direction:column;gap:20px;min-width:0}
+.arth h1{margin:0 0 6px;font-size:22px;letter-spacing:-.01em}
+.arth p{margin:0;color:var(--text-2);max-width:68ch;line-height:1.5}
+.artcola{display:flex;gap:8px;flex-wrap:wrap}
+.artcola .in{flex:1;min-width:220px}
+.artsec{display:flex;flex-direction:column;gap:10px;min-width:0}
+.artsec-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.artsec-h h2{margin:0;flex:1;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:600;display:flex;gap:8px;align-items:baseline}
+.artsec-h h2 small{text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted)}
+.artq{width:260px;max-width:100%;height:30px}
+.artnota{margin:0;padding:10px 12px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface);color:var(--text-2);font-size:var(--fs-sm)}
+.artnota.bad{border-color:color-mix(in srgb,var(--st-err) 45%,transparent);color:var(--text)}
+.artvazio{display:flex;flex-direction:column;gap:6px;padding:28px 22px;border:1px dashed var(--border);border-radius:var(--r);color:var(--text-2);line-height:1.5}
+.artvazio b{color:var(--text)}
+.artvazio span{max-width:62ch}
+.artlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.artrow{display:flex;align-items:center;gap:12px;padding:6px 10px 6px 6px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);min-width:0;flex-wrap:wrap}
+.artrow:hover{border-color:var(--border-strong)}
+.artrow-m{flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:0;border-radius:var(--r-sm);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.artrow-m:hover{background:var(--accent-soft)}
+.artrow-m:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.artrow-m b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.artrow-s{color:var(--muted);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.artrow-a{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.artlado .artlado-b b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.artlado .artlado-t{align-self:flex-start}
+.arttask{max-width:860px}
+.artcard{display:flex;flex-direction:column;gap:5px;align-items:flex-start;width:100%;padding:16px 18px;border:1px dashed var(--border);border-radius:var(--r);background:none;color:inherit;font:inherit;text-align:left}
+.artcard b{font-size:15px;font-weight:600}
+.artcard .artrow-s{white-space:normal;line-height:1.45;max-width:62ch}
+.artcard.on{border-style:solid;background:var(--surface);cursor:pointer}
+.artcard.on:hover{border-color:var(--border-strong);background:var(--accent-soft)}
+.artcard.on:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.artcard-a{margin-top:4px;color:var(--accent);font-weight:600;font-size:var(--fs-sm)}
+@media (max-width:720px){.artpg{padding:18px 16px 40px}.artrow-a{width:100%;justify-content:flex-end}}

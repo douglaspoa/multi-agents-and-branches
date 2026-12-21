@@ -32,6 +32,7 @@ mod learn;
 mod media_proto;
 mod navegador;
 mod navexterno;
+mod artefatos_claude;
 mod memoria;
 mod quem;
 mod estilo;
@@ -2398,6 +2399,33 @@ fn clear_draft(state: State<AppState>) -> Result<(), String> {
         let _ = conn.execute("DELETE FROM planner_draft WHERE id=1", []);
     }
     Ok(())
+}
+
+/// Artefatos do Claude citados nas falas das tarefas deste projeto (links `claude.ai/artifact/…`), do mais novo pro
+/// mais antigo, um por endereço. Só leitura; o LIKE corta o grosso e `artefatos_claude::extrair` confere cada link.
+#[tauri::command(async)]
+fn artefatos_claude_listar(state: State<AppState>) -> Result<Vec<serde_json::Value>, String> {
+    let path = state.db.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or("repo não definido")?;
+    let conn = open(&path)?;
+    let rows = conn
+        .prepare("SELECT task_id,agent,ts,text FROM event WHERE text LIKE '%claude.ai/%artifact%' ORDER BY id DESC LIMIT 3000")
+        .map_err(|e| e.to_string())?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?)))
+        .and_then(|it| it.collect::<Result<Vec<_>, _>>())
+        .map_err(|e| e.to_string())?;
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    let mut pos: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for (task_id, agent, ts, text) in rows {
+        for a in artefatos_claude::extrair(&text) {
+            match pos.get(&a.url) {
+                // já visto numa fala mais nova: só aproveita o nome, se a mais nova não trouxe
+                Some(&i) => { if !a.titulo.is_empty() && out[i]["title"].as_str().map_or(true, |t| t.is_empty()) { out[i]["title"] = serde_json::json!(a.titulo); } }
+                None => { pos.insert(a.url.clone(), out.len()); out.push(serde_json::json!({ "url": a.url, "id": a.id, "title": a.titulo, "taskId": task_id, "agent": agent, "ts": ts })); }
+            }
+        }
+        if out.len() >= 300 { break; }
+    }
+    Ok(out)
 }
 
 /// Eventos COMPLETOS de uma tarefa (texto inteiro), incremental via since_id —
@@ -5204,6 +5232,7 @@ pub fn run() {
             web_snapshot,
             prova_quadro,
             prova_video_salva,
+            artefatos_claude_listar,
             navexterno::web_open,
             navexterno::web_bounds,
             navexterno::web_show,

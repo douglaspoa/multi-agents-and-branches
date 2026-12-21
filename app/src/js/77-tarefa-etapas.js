@@ -23,9 +23,11 @@ const TE_STEPS=[
   { k:'revisao', n:'Revisão', sub:'requisito, prova e o trecho que prova', ic:'shield' },
   { k:'previa', n:'Prévia', sub:'o app rodando nesta branch', ic:'eye' },
   { k:'entrega', n:'Entrega', sub:'comprovante para mandar a quem pediu', ic:'box' },
+  { k:'artefatos', n:'Artefatos', sub:'o resumo de como foi feita e o que ela publicou', ic:'doc' },
 ];
 const TE_RAIL_W=172; // lateral da tarefa (px): estreita pro terminal manter ≥ 100 colunas a 1000 px (veto do Téo)
 const TE_IC={
+  doc:'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.4" y="2.6" width="11.2" height="10.8" rx="1.8"/><path d="M2.4 5.8h11.2M5.2 8.6h5.6M5.2 10.8h3.4" stroke-linecap="round"/></svg>',
   term:'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M4.8 6.4 6.6 8l-1.8 1.6M8.2 10h3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   code:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.6 4.6 2.4 8l3.2 3.4M10.4 4.6 13.6 8l-3.2 3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   shield:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 13 4v3.6c0 3-2.2 5.2-5 6.2-2.8-1-5-3.2-5-6.2V4z" stroke-linejoin="round"/><path d="m5.8 8 1.6 1.6L10.4 6.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -45,14 +47,14 @@ function teStepOfMode(m){ return m==='pr'?'revisao':(TE_STEPS.some(s=>s.k===m)?m
  *  (a MESMA regra dos modos — 27-entregas fwModesNonCode). O número do atalho é fixo por etapa (⌘4 é sempre Prévia). */
 function teStepsOf(nonCode){ return TE_STEPS.map((s,i)=>Object.assign({ i, key:i+1 }, s)).filter(s=>!nonCode || (s.k!=='codigo' && s.k!=='revisao')); }
 /**
- * Tecla → índice da etapa (0–4) ou -1. mac: ⌘1–⌘5 (vale com o foco no terminal: ⌘ não vai pro shell no macOS).
- * Fora do Mac: Ctrl+1–5, menos com o foco no terminal (lá o Ctrl é do shell). Shift/Alt = outro atalho.
+ * Tecla → índice da etapa (0–5) ou -1. mac: ⌘1–⌘6 (vale com o foco no terminal: ⌘ não vai pro shell no macOS).
+ * Fora do Mac: Ctrl+1–6, menos com o foco no terminal (lá o Ctrl é do shell). Shift/Alt = outro atalho.
  */
 function teStepKey(e, mac, inTerm){
   if(!e || e.shiftKey || e.altKey) return -1;
   const mod=mac ? (e.metaKey && !e.ctrlKey) : (e.ctrlKey && !e.metaKey);
   if(!mod || (!mac && inTerm)) return -1;
-  return /^[1-5]$/.test(String(e.key||'')) ? (+e.key-1) : -1;
+  return /^[1-6]$/.test(String(e.key||'')) ? (+e.key-1) : -1;
 }
 /**
  * O estado de cada etapa numa linha (lateral). o: { done, stLabel, running, turn, files, hunks, threads, reqOk, reqTot,
@@ -73,6 +75,7 @@ function teStepMeta(k, o){
   if(k==='revisao') return o.reqTot>0 ? o.reqOk+' de '+o.reqTot+' com prova' : 'sem requisitos';
   if(k==='previa') return o.prevChanged ? 'mudou · comparar' : 'navegador, iPhone, Android';
   if(k==='entrega') return o.done ? 'comprovante' : o.pr ? 'PR aberto · falta integrar' : 'ainda não';
+  if(k==='artefatos') return o.arts>0 ? pl(o.arts,'item','itens') : 'nenhum ainda';
   return '';
 }
 /** "foi pro agente" (cabeçalho da Conversa): o que a tarefa REGISTROU que rodou — spec.roleRuns (motor, P10) e as
@@ -130,7 +133,7 @@ function teMetaCtx(t){
   const cx=(typeof cxCounts==='function')?cxCounts(t.id):{ hunks:0, threads:0 };
   return { done:typeof taskIsDone==='function' && taskIsDone(t), stLabel:m.pt, stColor:m.c, running:['running','thinking'].includes(t.status)||!!t.busy,
     turn:(typeof cxTurnCount==='function')?cxTurnCount(t.id):0, files, hunks:cx.hunks, threads:cx.threads,
-    reqOk:rows.filter(r=>r.st==='ok').length, reqTot:rows.length, prevChanged:typeof mrChanged==='function' && mrChanged(t.id), nonCode:teNonCode(t), pr:!!(t.prUrl && t.status!=='merged') };
+    reqOk:rows.filter(r=>r.st==='ok').length, reqTot:rows.length, prevChanged:typeof mrChanged==='function' && mrChanged(t.id), nonCode:teNonCode(t), pr:!!(t.prUrl && t.status!=='merged'), arts:(typeof artDaTarefaN==='function')?artDaTarefaN(t):0 };
 }
 function teNeedMeCount(){
   const L=(typeof state!=='undefined' && state.tasks)||[];

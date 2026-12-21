@@ -126,7 +126,7 @@ function fwModesNonCodeOf(o){
 function fwModesListOf(nonCode, prUrl){
   const M=nonCode ? [['entrega','Entrega'],['conversa','Conversa'],['previa','Prévia']]
     : [['entrega','Entrega'],['codigo','Código'],['conversa','Conversa'],['revisao','Revisão'],['previa','Prévia']];
-  if(prUrl && !nonCode) M.push(['pr','PR']); return M;
+  M.push(['artefatos','Artefatos']); if(prUrl && !nonCode) M.push(['pr','PR']); return M;
 }
 // @modos-tipo-fim
 function fwModesNonCode(t){
