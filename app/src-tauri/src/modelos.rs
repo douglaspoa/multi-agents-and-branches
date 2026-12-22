@@ -20,7 +20,8 @@ pub const MIN_DIFERENCA: f64 = 0.1;
 const APELIDOS: [&str; 3] = ["opus", "sonnet", "haiku"];
 /// Teto de gasto de UMA pesquisa (US$) e de cada teste de id novo.
 const TETO_PESQUISA_USD: f64 = 0.60;
-const TETO_TESTE_USD: f64 = 0.05;
+// o teste real custa ~US$ 0,05; com o teto colado nisso, a 1ª chamada (cache frio) estourava e o id novo era recusado (22/12)
+const TETO_TESTE_USD: f64 = 0.25;
 /// No máximo quantos ids desconhecidos a pesquisa pode mandar testar por rodada.
 const MAX_TESTES: usize = 3;
 const DIA_MS: i64 = 20 * 60 * 60 * 1000; // "uma vez por dia" com folga pra quem abre o app em horários diferentes
@@ -180,10 +181,14 @@ fn id_funciona(id: &str) -> bool {
 /// Sem `forca`, só roda se estiver ligada, se a troca automática estiver ligada e se a última foi há mais de um dia.
 #[tauri::command(async)]
 pub fn modelos_pesquisar(conhecidos: Vec<String>, forca: Option<bool>) -> Result<Value, String> {
-    let forca = forca.unwrap_or(false);
+    // o estado devolvido é lido DEPOIS de soltar a trava — senão a tela ficava em "pesquisando…" com a pesquisa pronta
+    pesquisa(conhecidos, forca.unwrap_or(false))?;
+    Ok(modelos_estado())
+}
+fn pesquisa(conhecidos: Vec<String>, forca: bool) -> Result<(), String> {
     let ultima = le_json("pesquisa.json")["em"].as_i64().unwrap_or(0);
-    if !forca && (!ligado("modeloPesquisa") || !ligado("modeloAuto") || !ligado("modeloAutoOrg") || !devida(ultima, agora_ms())) { return Ok(modelos_estado()); }
-    if RODANDO.swap(true, Ordering::SeqCst) { return Ok(modelos_estado()); }
+    if !forca && (!ligado("modeloPesquisa") || !ligado("modeloAuto") || !ligado("modeloAutoOrg") || !devida(ultima, agora_ms())) { return Ok(()); }
+    if RODANDO.swap(true, Ordering::SeqCst) { return Ok(()); }
     struct Solta;
     impl Drop for Solta { fn drop(&mut self) { RODANDO.store(false, Ordering::SeqCst); } }
     let _solta = Solta;
@@ -197,9 +202,9 @@ pub fn modelos_pesquisar(conhecidos: Vec<String>, forca: Option<bool>) -> Result
     let conhecidos: Vec<String> = conhecidos.into_iter().map(|c| c.trim().to_string()).filter(|c| !norm(c).is_empty()).take(60).collect();
     let run = crate::ideia::Run { source: "modelos", cwd: &d, tools: crate::ideia::RESEARCH_TOOLS_CLAUDE, secs: 600, reach: false };
     let r = crate::ideia::research_claude_in(&|_, _| {}, "modelos-pesquisa", "Você é um analista cuidadoso: só afirma o que leu numa fonte e responde no formato pedido.", &pedido(&pl, &conhecidos, &atual), &None, Some(TETO_PESQUISA_USD), None, &run);
-    let falha = |erro: String, custo: f64| -> Result<Value, String> {
+    let falha = |erro: String, custo: f64| -> Result<(), String> {
         let _ = grava_json("pesquisa.json", &json!({ "em": agora_ms(), "ok": false, "erro": erro, "custoUsd": custo }));
-        Ok(modelos_estado())
+        Ok(())
     };
     let v = match r { Ok(v) => v, Err(e) => return falha(e, 0.0) };
     let custo = v["costUsd"].as_f64().unwrap_or(0.0);
@@ -224,7 +229,7 @@ pub fn modelos_pesquisar(conhecidos: Vec<String>, forca: Option<bool>) -> Result
     let tabela = monta(&resp, &pl, &|m| bons.contains(&norm(m)), agora_ms());
     grava_json("tabela.json", &tabela)?;
     let _ = grava_json("pesquisa.json", &json!({ "em": agora_ms(), "ok": true, "custoUsd": custo, "testados": testados, "recusados": ruins }));
-    Ok(modelos_estado())
+    Ok(())
 }
 
 #[cfg(test)]

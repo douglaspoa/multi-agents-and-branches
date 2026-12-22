@@ -38,7 +38,8 @@ test('modelo por etapa: bloco de Ajustes — tabela, medição, chave e estados'
     tabela: { porEtapa: { build: { model: 'modelo-a', motivo: 'aprovou <mais>', fonte: 'medido' } }, modelos: [{ id: 'modelo-novo', novo: true, ok: false, nota: 'saiu ontem' }, { id: 'modelo-a' }], resumo: 'mudou pouco' },
     pesquisa: { em: 8 * 3600e3, ok: true, custoUsd: 0.4 } });
   assert.match(cheio, /<th scope="row">Construir<\/th><td><b>MODELO-A<\/b><\/td><td>aprovou &lt;mais&gt; <span class="dim">\(medido nas suas tarefas\)<\/span><\/td><td class="modmed">MODELO-A: 9 de 10<\/td>/);
-  assert.match(cheio, /Modelos novos nesta pesquisa: <b>modelo-novo<\/b> \(não funcionou na sua conta\) — saiu ontem\./);
+  assert.match(cheio, /Modelos novos nesta pesquisa: <b>MODELO-NOVO<\/b> \(não consegui confirmar na sua conta\) — saiu ontem\./);
+  assert.match(M.modAjustesHtml({ ...base, nome: (x) => ({ 'modelo-a': 'Alfa', 'modelo-ab': 'Beta' }[x] || x), placar: [{ etapa: 'build', model: 'modelo-ab', n: 1, bons: 1 }], tabela: { porEtapa: { build: { model: 'modelo-a', motivo: '90% contra 50% do modelo-ab', fonte: 'medido' } } } }), /90% contra 50% do Beta/, 'id no motivo vira nome (o mais longo primeiro)');
   assert.match(cheio, /Última pesquisa há 2 h · custou US\$ 0,40/); assert.match(cheio, /mudou pouco/);
   const org = M.modAjustesHtml({ ...base, autoOrg: false });
   assert.match(org, /Desligado pela sua organização\./); assert.match(org, /id="modAuto" disabled>/);

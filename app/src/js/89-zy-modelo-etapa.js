@@ -19,17 +19,20 @@ function modQuando(agora, ts){ if(!ts) return 'nunca'; const m=Math.max(0, Math.
 /** o bloco de Ajustes. o = estado do modelos_estado + { agora, nome(id) } */
 function modAjustesHtml(o){
   const E=modE, tab=(o.tabela&&o.tabela.porEtapa)||{}, pl=o.placar||[], pq=o.pesquisa||{}, nome=o.nome||(x=>x), min=o.minAmostras||8;
+  // o motivo vem com o id técnico ("contra 56% do claude-…"): na tela, o nome de gente
+  const ids=[...new Set(pl.map(p=>p.model).concat(Object.keys(tab).map(k=>tab[k]&&tab[k].model)).filter(Boolean))].sort((a,b)=>b.length-a.length);
+  const frase=(t)=>ids.reduce((acc,id)=>acc.split(id).join(nome(id)), String(t||''));
   const sw=(id, on, dis)=>`<label class="ajsw"><input type="checkbox" role="switch" id="${id}"${on?' checked':''}${dis?' disabled':''}><span class="ajsw-t" aria-hidden="true"></span></label>`;
   const linhas=MOD_ETAPAS.map(([k,n])=>{ const e=tab[k]; const med=pl.filter(p=>p.etapa===k).map(p=>`${E(nome(p.model))}: ${p.bons} de ${p.n}`).join(' · ');
-    return `<tr><th scope="row">${n}</th><td>${e?`<b>${E(nome(e.model))}</b>`:'<span class="dim">o seu padrão</span>'}</td><td>${e?E(e.motivo)+` <span class="dim">(${E(modFonte(e.fonte))})</span>`:'<span class="dim">sem evidência pra trocar</span>'}</td><td class="modmed">${med||'<span class="dim">sem medida</span>'}</td></tr>`; }).join('');
+    return `<tr><th scope="row">${n}</th><td>${e?`<b>${E(nome(e.model))}</b>`:'<span class="dim">o seu padrão</span>'}</td><td>${e?E(frase(e.motivo))+` <span class="dim">(${E(modFonte(e.fonte))})</span>`:'<span class="dim">sem evidência pra trocar</span>'}</td><td class="modmed">${med||'<span class="dim">sem medida</span>'}</td></tr>`; }).join('');
   const novos=((o.tabela&&o.tabela.modelos)||[]).filter(m=>m.novo);
   const estado=o.rodando?'Pesquisando agora…':pq.em?(pq.ok?`Última pesquisa ${E(modQuando(o.agora, pq.em))}${pq.custoUsd?` · custou US$ ${Number(pq.custoUsd).toFixed(2).replace('.',',')}`:''}`:`A última pesquisa (${E(modQuando(o.agora, pq.em))}) não terminou: ${E(pq.erro||'erro')}`):'Ainda não houve pesquisa — até lá, nada é trocado.';
   const org=o.autoOrg===false;
   return `<article class="ajeng modcard" id="ajModelos"><header><div class="ajnm"><b>Modelo certo por etapa</b><small>Cada etapa da tarefa roda no modelo que está rendendo mais naquele tipo de trabalho. Vale só onde você deixou o modelo no padrão — modelo que você escolhe na tarefa nunca é trocado.</small></div></header>`
     +`<div class="ajrow"><div class="ajl"><b>Trocar de modelo sozinho</b><small>${org?'Desligado pela sua organização.':'Desligado, toda etapa usa o modelo que você escolheu.'}</small></div><div class="ajc">${sw('modAuto', o.auto!==false && !org, org)}</div></div>`
-    +`<div class="ajrow"><div class="ajl"><b>Pesquisar todo dia</b><small>Uma vez por dia, com o app aberto, procura modelos novos e confere quem rende mais. Gasta da sua IA: no máximo US$ 0,60 por pesquisa.</small></div><div class="ajc">${sw('modPesq', o.pesquisaDiaria!==false, false)}</div></div>`
+    +`<div class="ajrow"><div class="ajl"><b>Pesquisar todo dia</b><small>Uma vez por dia, com o app aberto, procura modelos novos e confere quem rende mais. Gasta da sua IA: em geral menos de US$ 1 por pesquisa.</small></div><div class="ajc">${sw('modPesq', o.pesquisaDiaria!==false, false)}</div></div>`
     +`<div class="modtab-w"><table class="modtab"><thead><tr><th scope="col">Etapa</th><th scope="col">Modelo</th><th scope="col">Por quê</th><th scope="col">Medido nas suas tarefas</th></tr></thead><tbody>${linhas}</tbody></table></div>`
-    +(novos.length?`<p class="modnota">Modelos novos nesta pesquisa: ${novos.map(m=>`<b>${E(m.id)}</b>${m.ok===false?' (não funcionou na sua conta)':''}${m.nota?' — '+E(m.nota):''}`).join('; ')}.</p>`:'')
+    +(novos.length?`<p class="modnota">Modelos novos nesta pesquisa: ${novos.map(m=>`<b>${E(nome(m.id))}</b>${m.ok===false?' (não consegui confirmar na sua conta)':''}${m.nota?' — '+E(m.nota):''}`).join('; ')}.</p>`:'')
     +(o.tabela&&o.tabela.resumo?`<p class="modnota">${E(o.tabela.resumo)}</p>`:'')
     +`<p class="modnota dim">A medição só decide sozinha quando dois modelos têm pelo menos ${min} entregas medidas na mesma etapa.</p>`
     +`<footer><button type="button" class="btn sm" id="modAgora"${o.rodando?' disabled':''}>${o.rodando?'pesquisando…':'pesquisar agora'}</button><span class="dim" role="status">${estado}</span></footer></article>`;
