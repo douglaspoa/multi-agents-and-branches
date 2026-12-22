@@ -297,7 +297,7 @@ function tlSideHtml(t){
 }
 function tlBarHtml(t){
   const st=taskSt(t), m=stMeta(st);
-  const ai=(typeof aiRunLabel==='function')?aiRunLabel(t.engine, t.model):(t.engine||'claude');
+  const ai=(typeof modRotulo==='function')?modRotulo(t):(typeof aiRunLabel==='function')?aiRunLabel(t.engine, t.model):(t.engine||'claude'); // o modelo da ETAPA de agora (89-zy-modelo-etapa)
   const q=+t.queued||0;
   const ts=TERM[t.id]; const live=!!(ts && ts.mode==='live' && ts.alive);
   const gone=!live && typeof termWtGone==='function' && termWtGone(t.id);

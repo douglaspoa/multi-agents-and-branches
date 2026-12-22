@@ -598,7 +598,7 @@ function fwMoreItems(t){
 // que grava via set_task_model). Rascunho não tem (nunca teve o item "modelo" — a IA dele é escolhida no formulário).
 function fwModelPill(t){
   if(!t || t.status==='draft') return null;
-  return { id:'fwModel', label:aiRunLabel(t.engine, t.model), title:CHAT_MODEL_TIP, onPick:(b)=>openModelMenu(t.id, b) };
+  return { id:'fwModel', label:(typeof modRotulo==='function')?modRotulo(t):aiRunLabel(t.engine, t.model), title:((typeof modDica==='function' && modDica(t))||CHAT_MODEL_TIP), onPick:(b)=>openModelMenu(t.id, b) };
 }
 function fwOpenMore(t, anchor){
   const old=$id('fwMorePop'); if(old){ old.remove(); return; }

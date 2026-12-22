@@ -11,7 +11,7 @@ import { ghBin, netEnv, netTimeoutMs, run, sleep } from "./util/run.ts";
 import { notify } from "./util/notify.ts";
 import { taskToYaml } from "./util/yaml.ts";
 import { prepEpicTurn } from "./epic-context.ts";
-import { aplicar as aplicarModelo, autoDesligadoPor, etapaDe, fraseEscolha, lerTabela, registrar as registrarMedida, type Resultado } from "./model-choice.ts";
+import { aplicar as aplicarModelo, autoDesligadoPor, escolher as escolherModelo, normModel, etapaDe, fraseEscolha, lerTabela, registrar as registrarMedida, type Resultado } from "./model-choice.ts";
 import { normalizeVideos, videoWhyExists, videosIn, WEB_VIDEO, webVideoGaps } from "./prova-video.ts";
 import { detectMobileProject, isMobileProject, mobileCleanup, mobileProofGaps, mobileTurnRelease, realDeps, UI_FILE_RE, type MobileDeps } from "./mobile.ts";
 import { Brain, extractJson, harvestWorktree, mergeMemNotes, notesInContext, readManifest, seedWorktree, writeManifest, type Note, type NoteInput } from "./memory.ts";
@@ -1363,7 +1363,13 @@ export class Orchestrator {
    */
   autoModel(taskId: string, spec: TaskSpec, r: AgentRole): void {
     try {
-      const { mudou, decisao } = aplicarModelo(r, lerTabela(), autoDesligadoPor());
+      const tabela = lerTabela(), off = autoDesligadoPor();
+      // quem revisa não pode cair no MESMO modelo de quem constrói (diversifyReviewer): nesse caso a etapa fica como está
+      const par = r.role === "reviewer" ? "builder" : r.role === "builder" ? "reviewer" : "";
+      const outro = par ? (spec.roles ?? []).find((x) => x.role === par) : undefined;
+      const quer = escolherModelo(r, tabela, off);
+      if (quer && outro && engineKind(outro.engine) === "claude" && normModel(outro.model) === normModel(quer.model)) return;
+      const { mudou, decisao } = aplicarModelo(r, tabela, off);
       if (!mudou) return;
       const cur = this.freshSpec(taskId) ?? spec;
       const roles = (cur.roles ?? []).map((x) => (x.role === r.role && x.name === r.name ? { ...x, model: r.model, modelBy: r.modelBy, modelWhy: r.modelWhy } : x));
