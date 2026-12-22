@@ -43,7 +43,7 @@ export type ProofSetting = "on" | "off" | "";
 export function proofKind(name: string): ProofKind | null {
   const n = String(name ?? "").toLowerCase();
   if (/\.(png|jpe?g|gif|webp)$/.test(n)) return "img";
-  if (/\.(mp4|mov)$/.test(n)) return "video";
+  if (/\.(mp4|mov|webm)$/.test(n)) return "video";
   return null;
 }
 

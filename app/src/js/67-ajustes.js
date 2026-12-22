@@ -375,8 +375,9 @@ function ajRenderMotores(host){
       ${logged?`<footer><button type="button" class="btn sm" id="ajKeyAdd">adicionar chave</button><span class="dim">nome em MAIÚSCULAS_COM_TRAÇO${local?' · Guardada só neste computador':''}</span></footer>`:''}</article>`;
   host.innerHTML=ajSecHead('motores', local?'Qual IA roda as demandas novas. Este é o <b>único lugar das chaves</b>: no Grátis cada chave fica guardada só neste computador. O que é instalado (Claude Code, Codex…) também é deste computador.':'Qual IA roda as demandas novas. Este é o <b>único lugar das chaves</b>: cada chave fica salva na sua conta e vale em qualquer computador. O que é instalado (Claude Code, Codex…) é deste computador.')
     +`<div class="ajdefl"><b>Padrão das demandas novas</b><span id="ajDefHost">${ajDefaultPill()}</span><span class="dim">vale na Nova demanda, no Formulário, no terminal, na Conversa, na Fábrica, em Agentes e no Aprendizado</span></div>`
-    +`<div id="suaIaCfg" class="ajia"></div><div class="ajeng-grid">${extra}${other}</div>`
+    +`<div id="suaIaCfg" class="ajia"></div><div id="ajModelosHost" class="ajmodelos"></div><div class="ajeng-grid">${extra}${other}</div>`
     ;
+  if(typeof modAjustesMonta==='function') modAjustesMonta(); // modelo certo por etapa (89-zy-modelo-etapa)
   if(typeof suaIaMount==='function') suaIaMount($id('suaIaCfg'), { ctx:'ajustes', fresh:true }); // o gateway (IA da sua empresa) se configura dentro do cartão dele
   ajPickWire($id('ajDefHost'), true);
   host.querySelectorAll('[data-ajtermre]').forEach(b=>b.onclick=()=>{ ajTermBins=null; ajTermLoad(); });

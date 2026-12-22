@@ -23,3 +23,6 @@ if (process.platform !== "win32" && !process.env.STARFORK_TEST_NO_AI) {
 
 // Frente 2 (src/guard.ts): o portão nunca baixa o gitleaks durante os testes (teste que precisa injeta o próprio).
 process.env.STARFORK_GUARD_NO_DOWNLOAD ??= "1";
+
+// Modelo por etapa (src/model-choice.ts): teste nunca grava medida nem lê a tabela de verdade em ~/.constellation/modelos.
+process.env.STARFORK_MODELOS_DIR ??= mkdtempSync(join(tmpdir(), "starfork-modelos-teste-"));

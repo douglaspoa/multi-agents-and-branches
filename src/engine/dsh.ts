@@ -1,3 +1,4 @@
+import { resumoRule } from "../resumo-padrao.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -343,7 +344,7 @@ export function buildDshPrompt(input: RunInput): string {
     : "";
   const refs = input.spec.refs ?? [];
   const refRule = refs.length ? ` Leia primeiro as referências em .cardume/refs/ (${refs.join(", ")}).` : "";
-  const base = `${adjustRuleOf(input.spec)}Leia .cardume/TASK.yaml e execute a tarefa. ${roleInstr}${refRule}${artifactRule}${reqRule}${ASK_RULE}${GROUND_RULE}${mob}${protect}`;
+  const base = `${adjustRuleOf(input.spec)}Leia .cardume/TASK.yaml e execute a tarefa. ${roleInstr}${refRule}${artifactRule}${resumoRule(input.role, input.spec.kind)}${reqRule}${ASK_RULE}${GROUND_RULE}${mob}${protect}`;
   // o headless não tem "append system prompt": o contexto do barramento vai no próprio pedido (como no Codex)
   return base + (input.systemContext ? `\n\nCONTEXTO DO BARRAMENTO:\n${input.systemContext}` : "");
 }

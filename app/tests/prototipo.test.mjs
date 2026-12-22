@@ -63,7 +63,7 @@ test('comentários abertos, menções só de quem é do time, meta da lista', ()
 
 test('fiação: aba própria (nunca modal), item em TRABALHO, iframe sandbox sem scripts, ganchos exportados', () => {
   assert.match(HTML, /id="protoBtn"[^>]*>[\s\S]*?<span class="sbl">Protótipos<\/span><span class="sbcnt" id="protoCnt" hidden><\/span><\/button>/);
-  assert.ok(HTML.indexOf('id="issuesBtn"') < HTML.indexOf('id="protoBtn"') && HTML.indexOf('id="protoBtn"') < HTML.indexOf('id="sbAbertasH"'), 'logo depois de Issues, em TRABALHO');
+  assert.ok(HTML.indexOf('id="issuesBtn"') < HTML.indexOf('id="protoBtn"') && HTML.indexOf('id="protoBtn"') < HTML.indexOf('id="sbPadTgl"') && HTML.indexOf('id="sbTimeTgl"') < HTML.indexOf('id="protoBtn"'), 'logo depois de Issues, no grupo Time');
   assert.match(HTML, /class="overlay fwoverlay pgov" id="protoListOverlay"/);
   assert.match(HTML, /class="overlay fwoverlay pgov" id="protoOverlay"/);
   assert.ok(HTML.indexOf('js/83-verificacao.js') < HTML.indexOf('js/84-prototipo.js'));

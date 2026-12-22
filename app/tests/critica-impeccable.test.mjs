@@ -153,9 +153,9 @@ test('composer: UM envio neutro ("na fila" trabalhando) + menu ▾; nada vermelh
 const M = new Function(cut(en, '// @modos-tipo-inicio', '// @modos-tipo-fim') + '\nreturn { fwModesNonCodeOf, fwModesListOf };')();
 test('modos pelo tipo: entrega que não é código esconde Código, Revisão e PR (sem "modo simples" global)', () => {
   const keys = (nc, prUrl) => M.fwModesListOf(nc, prUrl).map(([k]) => k);
-  assert.deepEqual(keys(false, false), ['entrega', 'codigo', 'conversa', 'revisao', 'previa']);
-  assert.deepEqual(keys(false, true), ['entrega', 'codigo', 'conversa', 'revisao', 'previa', 'pr']);
-  assert.deepEqual(keys(true, false), ['entrega', 'conversa', 'previa']);
+  assert.deepEqual(keys(false, false), ['entrega', 'codigo', 'conversa', 'revisao', 'previa', 'artefatos']);
+  assert.deepEqual(keys(false, true), ['entrega', 'codigo', 'conversa', 'revisao', 'previa', 'artefatos', 'pr']);
+  assert.deepEqual(keys(true, false), ['entrega', 'conversa', 'previa', 'artefatos']);
   for (const type of ['invest', 'design', 'research', 'report']) assert.equal(M.fwModesNonCodeOf({ type }), true, type);
   assert.equal(M.fwModesNonCodeOf({ type: 'feat', kind: 'research' }), true);
   assert.equal(M.fwModesNonCodeOf({ type: 'feat', branch: 'report/q3' }), true);

@@ -11,6 +11,8 @@ import { ghBin, netEnv, netTimeoutMs, run, sleep } from "./util/run.ts";
 import { notify } from "./util/notify.ts";
 import { taskToYaml } from "./util/yaml.ts";
 import { prepEpicTurn } from "./epic-context.ts";
+import { aplicar as aplicarModelo, autoDesligadoPor, escolher as escolherModelo, normModel, etapaDe, fraseEscolha, lerTabela, registrar as registrarMedida, type Resultado } from "./model-choice.ts";
+import { normalizeVideos, videoWhyExists, videosIn, WEB_VIDEO, webVideoGaps } from "./prova-video.ts";
 import { detectMobileProject, isMobileProject, mobileCleanup, mobileProofGaps, mobileTurnRelease, realDeps, UI_FILE_RE, type MobileDeps } from "./mobile.ts";
 import { Brain, extractJson, harvestWorktree, mergeMemNotes, notesInContext, readManifest, seedWorktree, writeManifest, type Note, type NoteInput } from "./memory.ts";
 import { execFileSync, spawn } from "node:child_process";
@@ -954,6 +956,11 @@ export class Orchestrator {
         const uiChanged = (await this.changedFiles(task.worktree, task.base)).some((f) => UI_FILE_RE.test(f));
         reasons.push(...mobileProofGaps(list as never, uiChanged, (e) => evidenceExists(artDir, task.worktree, e)));
       }
+      else {
+        // PROVA WEB: quem provou com print da tela também grava o vídeo navegando pelo que fez (ou diz por que não deu)
+        if (opts.runTests !== false) await normalizeVideos(artDir);
+        reasons.push(...webVideoGaps(list, (e) => evidenceExists(artDir, task.worktree, e), videosIn(artDir).length > 0, videoWhyExists(artDir)));
+      }
     } catch { /* sem detecção/diff: fica só a regra geral */ }
     // runTests:false = consulta SEM efeito colateral (task_status no terminal): não roda a suíte (até 180s)
     if (opts.runTests !== false) reasons.push(...(await this.testGate(taskId, task, spec, opts)));
@@ -1350,6 +1357,35 @@ export class Orchestrator {
     try { return JSON.parse(this.store.getTask(taskId)?.spec_json ?? "") as TaskSpec; } catch { return undefined; }
   }
 
+  /**
+   * MODELO CERTO POR ETAPA: põe no papel o modelo que a tabela do dia indica pra etapa dele — só onde a pessoa não
+   * escolheu um, e só com a troca ligada. Mudou → grava nos papéis da tarefa e avisa na conversa (sempre à vista).
+   */
+  autoModel(taskId: string, spec: TaskSpec, r: AgentRole): void {
+    try {
+      const tabela = lerTabela(), off = autoDesligadoPor();
+      // quem revisa não pode cair no MESMO modelo de quem constrói (diversifyReviewer): nesse caso a etapa fica como está
+      const par = r.role === "reviewer" ? "builder" : r.role === "builder" ? "reviewer" : "";
+      const outro = par ? (spec.roles ?? []).find((x) => x.role === par) : undefined;
+      const quer = escolherModelo(r, tabela, off);
+      if (quer && outro && engineKind(outro.engine) === "claude" && normModel(outro.model) === normModel(quer.model)) return;
+      const { mudou, decisao } = aplicarModelo(r, tabela, off);
+      if (!mudou) return;
+      const cur = this.freshSpec(taskId) ?? spec;
+      const roles = (cur.roles ?? []).map((x) => (x.role === r.role && x.name === r.name ? { ...x, model: r.model, modelBy: r.modelBy, modelWhy: r.modelWhy } : x));
+      if (!roles.length) return; // tarefa sem papéis gravados: o modelo vale neste turno, sem aviso repetido
+      spec.roles = roles; this.store.patchSpec(taskId, { roles });
+      this.store.addEvent(taskId, "Sistema", "modelo", decisao ? fraseEscolha(decisao) : `escolha automática de modelo ${autoDesligadoPor() || "sem indicação pra esta etapa"} — ${r.name} volta pro modelo padrão`, true, r.role, r.agentId);
+    } catch { /* escolher modelo nunca derruba o papel */ }
+  }
+  /** Uma medida pra pesquisa diária: o que o modelo de QUEM PRODUZIU entregou nesta etapa. Nunca lança. */
+  private medir(taskId: string, spec: TaskSpec, produtor: AgentRole | undefined, resultado: Resultado): void {
+    try {
+      if (!produtor || engineKind(produtor.engine) !== "claude") return;
+      registrarMedida({ etapa: etapaDe(produtor.role), model: produtor.model || (this.freshSpec(taskId) ?? spec).ranModel, resultado, repo: this.ws.repo, task: taskId });
+    } catch { /* medição nunca derruba nada */ }
+  }
+
   /** P10: grava o evento "skills ativas: … · agente@vN · motor" do papel e guarda em spec.roleRuns (Relatório do PR). */
   private recordRoleRun(taskId: string, spec: TaskSpec, r: AgentRole): RoleRun {
     const run: RoleRun = {
@@ -1432,6 +1468,7 @@ export class Orchestrator {
       if (this.capGate(taskId, i, `${r.name} ${ROLE_GERUND[r.role] ?? "trabalhar"}`)) return;
       this.store.setStage(taskId, r.role);
       this.store.setStatus(taskId, this.statusFor(r.role));
+      this.autoModel(taskId, spec, r);
       const engine = this.engineFor(r.engine, r.model, spec.autonomy.approval);
       const persona = r.persona ? `## Seu perfil (${r.name} · ${r.role})\n${r.persona}\n\n` : "";
       this.prepEpic(spec, task.worktree);
@@ -1624,6 +1661,7 @@ export class Orchestrator {
         this.store.addEvent(taskId, r.name, "veredito", roundText(rec) + (verdict.items.length ? `\n${verdict.items.map((x) => `- ${x}`).join("\n")}` : ""), verdict.kind === "aprova", r.role, r.agentId);
         const decision = reviewDecision(round, verdict);
         const pi = producerIndex(roles, i);
+        if (verdict.kind !== "ilegivel") this.medir(taskId, spec, roles[pi], verdict.kind === "aprova" ? "aprovado" : "mudancas");
         if (decision === "refaz" && pi >= 0) {
           spec.adjustment = `A revisão ${round} (${r.name}) pediu estas mudanças:\n${verdict.items.map((x) => `- ${x}`).join("\n")}`;
           this.store.patchSpec(taskId, { adjustment: spec.adjustment });
@@ -2606,7 +2644,9 @@ export class Orchestrator {
     const { agent, prompt } = begun;
     // motor/modelo = os da tarefa (a IA que a pessoa escolheu); persona e skills = as do agente chamado
     const base0 = spec.roles?.find((r) => r.role === "builder") ?? spec.roles?.[0] ?? Orchestrator.fallbackRole(spec);
-    const role: AgentRole = { role: agent.role, agentId: agent.id, name: agent.name, engine: base0.engine, model: base0.model, persona: agent.persona };
+    const role: AgentRole = { role: agent.role, agentId: agent.id, name: agent.name, engine: base0.engine, model: base0.modelBy === "auto" ? undefined : base0.model, persona: agent.persona };
+    // etapa extra (segurança, desempenho, testes): ganha o modelo indicado pra ESSE tipo de trabalho, não o de quem construiu
+    { const { decisao } = aplicarModelo(role, lerTabela(), autoDesligadoPor()); if (decisao) this.store.addEvent(taskId, "Sistema", "modelo", fraseEscolha(decisao), true, role.role, role.agentId); }
     // volta pro estado de antes (pronta pra revisar; erro/conflito continuam visíveis), nunca fica "rodando"
     const prev = (["running", "thinking", "queued"].includes(task.status) ? "review" : task.status) as AgentStatus;
     let failed = false;
@@ -2760,6 +2800,7 @@ export class Orchestrator {
     // troca de papel, com a lente e a regra do VEREDITO.md do pipeline
     const builder = roles.find((r) => r.role === "builder") ?? roles.find((r) => canTalk(r.engine)) ?? roles[0];
     const role = o.role === "reviewer" ? roles.find((r) => r.role === "reviewer") ?? builder : builder;
+    this.autoModel(taskId, spec, role); // terminal: a sessão abre no modelo indicado pra etapa de quem vai falar
     this.prepEpic(spec, task.worktree);
     const persona = role.persona ? `## Seu perfil (${role.name} · ${role.role})\n${role.persona}\n\n` : "";
     const lens = FLOW_BY_KIND[taskKindOf(spec)].find((x) => x.role === "reviewer")?.lens ?? "codigo";
@@ -2814,6 +2855,12 @@ export class Orchestrator {
     if (runningExtra(this.freshSpec(taskId)?.extraStages)) await this.finishExtraStage(taskId, true).catch(() => null);
     // fim de turno do terminal: a suíte vai pro segundo plano (o hook Stop não segura); o PR cobra o resultado
     const gate = await this.verifyProofs(taskId, task, spec, { testsInBackground: true, deadline: o.deadline }).catch((e) => ({ ok: false, reasons: [String((e as Error)?.message ?? e)] }));
+    // medição: a prova passou NA PRIMEIRA rodada de construção? (uma medida por tarefa — fim de turno no meio do trabalho não conta)
+    if (!reviewing && !spec.medGate && (gate.ok || spec.termBuild)) {
+      spec.medGate = gate.ok ? "ok" : "falhou";
+      this.store.patchSpec(taskId, { medGate: spec.medGate });
+      this.medir(taskId, spec, spec.roles?.find((x) => x.role === "builder"), gate.ok ? "prova_ok" : "prova_falhou");
+    }
     this.store.addEvent(taskId, "Sistema", "note", gate.ok ? "gate de verificação: ok — requisitos provados com evidência" : `gate de verificação: pendente — ${gate.reasons.slice(0, 3).join(" · ")}`, gate.ok);
     if (isBusy()) return gate; // a pessoa já mandou outra coisa: o turno novo manda no status
     // fim de uma rodada de CONSTRUÇÃO com revisor na equipe: o terminal troca pro revisor (o app executa a troca)
@@ -2884,6 +2931,7 @@ export class Orchestrator {
     const decision = reviewDecision(round, verdict);
     const pi = ri >= 0 ? producerIndex(roles, ri) : -1;
     const builder = pi >= 0 ? roles[pi] : roles.find((x) => x.role === "builder");
+    if (verdict.kind !== "ilegivel") this.medir(taskId, spec, builder, verdict.kind === "aprova" ? "aprovado" : "mudancas");
     if (decision === "refaz" && builder) {
       const adjustment = `A revisão ${round} (${r.name}) pediu estas mudanças:\n${verdict.items.map((x) => `- ${x}`).join("\n")}`;
       const next = { ...spec, adjustment };
@@ -2918,11 +2966,14 @@ export class Orchestrator {
   }
 }
 
+/** Vídeo da prova na WEB (no celular é o `cardume mobile rec`): o texto mora em src/prova-video.ts. */
+export { WEB_VIDEO };
+
 /** Pedido de ENTREGÁVEL sob demanda ("pedir prova/doc/testes") — o mesmo texto no modo automático e no terminal. */
 export function deliverPrompt(kind: "doc" | "tests" | "proof" | "all"): string {
   const DOC = "MAPA DE ARQUITETURA em `.cardume/artifacts/ARCHITECTURE.md` (Markdown, pode usar mermaid), com 3 seções: 1) Intenção — o quê e por quê; 2) Arquitetura — componentes/arquivos criados e o fluxo de dados; 3) Resultado esperado & como validar. Conciso e visual.";
   const TESTS = "TESTES REAIS na branch desta worktree — PROIBIDO testar num script isolado ou num front mockado que nao reflete o ambiente real. Faca: 1) suba o ambiente LOCAL de verdade nesta branch (as envs reais existem — procure `.env`, `code-refuge-relay/supabase`, docker-compose); 2) escreva e RODE os testes na suite real do projeto (unittest/pytest/vitest — a que o repo usa), exercitando a funcionalidade contra o ambiente que subiu; 3) salve a comprovacao em `.cardume/artifacts/tests.md` com os comandos e a SAIDA real (quantos passaram/falharam). Se algo nao subir/rodar, escreva EXATAMENTE o que travou (comando, erro literal) e PERGUNTE ao humano (mcp__cardume__ask_human) — nao improvise mock.";
-  const PROOF = "PROVA na UI REAL com o AMBIENTE REAL — prints de verdade. PROIBIDO usar dados mockados ou entregar so um script: o ambiente e as credenciais EXISTEM e funcionam. Faca: 1) rode a aplicacao localmente com as ENVS reais (ache e use o que precisa — ex.: `.env`, `code-refuge-relay/supabase`, docker-compose); 2) exercite a funcionalidade na tela e capture screenshots REAIS em `.cardume/artifacts/proof.png` (proof-1.png, proof-2.png…). Se voce NAO conseguir rodar ALGO (faltou uma env, um comando falhou, um servico nao subiu), NAO improvise mock nem script: escreva em `.cardume/artifacts/proof.md` EXATAMENTE o que travou (o comando exato, o erro literal, o que faltou) e PERGUNTE ao humano (mcp__cardume__ask_human) o que precisa pra destravar — ele tem o env e sabe que funciona, entao vai te ajudar a rodar. Sem print real da UI o humano nao consegue validar a entrega — a prova e obrigatoria, entao persista (perguntando quando travar) ate conseguir o print real.";
+  const PROOF = "PROVA na UI REAL com o AMBIENTE REAL — prints de verdade. PROIBIDO usar dados mockados ou entregar so um script: o ambiente e as credenciais EXISTEM e funcionam. Faca: 1) rode a aplicacao localmente com as ENVS reais (ache e use o que precisa — ex.: `.env`, `code-refuge-relay/supabase`, docker-compose); 2) exercite a funcionalidade na tela e capture screenshots REAIS em `.cardume/artifacts/proof.png` (proof-1.png, proof-2.png…). " + WEB_VIDEO + " Se voce NAO conseguir rodar ALGO (faltou uma env, um comando falhou, um servico nao subiu), NAO improvise mock nem script: escreva em `.cardume/artifacts/proof.md` EXATAMENTE o que travou (o comando exato, o erro literal, o que faltou) e PERGUNTE ao humano (mcp__cardume__ask_human) o que precisa pra destravar — ele tem o env e sabe que funciona, entao vai te ajudar a rodar. Sem print real da UI o humano nao consegue validar a entrega — a prova e obrigatoria, entao persista (perguntando quando travar) ate conseguir o print real.";
   const head = "Esta tarefa JÁ FOI implementada nesta worktree. NÃO reimplemente nada além do necessário pra testar. ";
   const PROMPTS: Record<string, string> = {
     doc: head + "Produza o " + DOC,

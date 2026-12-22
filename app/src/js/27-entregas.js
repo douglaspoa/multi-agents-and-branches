@@ -33,7 +33,7 @@ function boardModelName(id){
   if(!id) return '';
   const n=(typeof aiModelName==='function')?aiModelName(id):id;
   if(n && n!==id) return n;
-  const m=String(id).match(/(opus|sonnet|haiku)(?:[-_ ](\d{1,2})(?!\d)(?:[-_.](\d{1,2})(?!\d))?)?/i);
+  const m=String(id).match(/(opus|sonnet|haiku|fable|mythos)(?:[-_ ](\d{1,2})(?!\d)(?:[-_.](\d{1,2})(?!\d))?)?/i);
   if(m) return m[1].charAt(0).toUpperCase()+m[1].slice(1).toLowerCase()+(m[2]?' '+m[2]+(m[3]?'.'+m[3]:''):'');
   return /^[a-z]+$/i.test(id) ? id : ''; // apelido curto (ex.: "opus") passa; id técnico longo não
 }
@@ -126,7 +126,7 @@ function fwModesNonCodeOf(o){
 function fwModesListOf(nonCode, prUrl){
   const M=nonCode ? [['entrega','Entrega'],['conversa','Conversa'],['previa','Prévia']]
     : [['entrega','Entrega'],['codigo','Código'],['conversa','Conversa'],['revisao','Revisão'],['previa','Prévia']];
-  if(prUrl && !nonCode) M.push(['pr','PR']); return M;
+  M.push(['artefatos','Artefatos']); if(prUrl && !nonCode) M.push(['pr','PR']); return M;
 }
 // @modos-tipo-fim
 function fwModesNonCode(t){

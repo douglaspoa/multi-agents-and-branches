@@ -131,7 +131,8 @@ pub(crate) fn snapshot_at(path: Option<PathBuf>) -> Result<Snapshot, String> {
                 status: r.get(3)?,
                 agent: r.get(4)?,
                 stage: r.get(5)?,
-                roles: serde_json::from_str(&roles_json).unwrap_or(serde_json::Value::Array(vec![])),
+                // os papéis de VERDADE moram na spec (o motor lê e grava lá, inclusive o modelo automático por etapa); roles_json é a cópia da criação
+                roles: spec.get("roles").filter(|r| r.as_array().map_or(false, |a| !a.is_empty())).cloned().unwrap_or_else(|| serde_json::from_str(&roles_json).unwrap_or(serde_json::Value::Array(vec![]))),
                 branch: r.get(7)?,
                 worktree: r.get(8)?,
                 base: r.get(9)?,

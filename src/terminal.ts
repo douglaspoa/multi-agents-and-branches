@@ -497,6 +497,8 @@ export function recordStatuslineCost(store: Store, taskId: string, j: Record<str
     try { spec = JSON.parse(task.spec_json); } catch { /* sem spec */ }
     const role = spec?.roles?.find((r) => r.role === "builder") ?? spec?.roles?.[0];
     const model = typeof j?.model?.id === "string" ? j.model.id : role?.model;
+    // o id REAL que rodou: a medição por modelo precisa dele quando a tarefa está no "padrão da assinatura"
+    if (typeof j?.model?.id === "string" && spec && spec.ranModel !== j.model.id) { try { store.patchSpec(taskId, { ranModel: j.model.id }); } catch { /* medição nunca derruba o custo */ } }
     store.addCost(taskId, role?.name || task.agent, role?.role ?? "builder", delta, 0, 0, 0, "claude", model, 0, role?.agentId);
   }
   return delta;

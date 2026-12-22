@@ -23,7 +23,7 @@ function cvViewTarget(t){ if(!t) return null; if(cvInSplit(t.id) || ['web','devi
 function cvTitleOf(tab){
   if(!tab) return '';
   if(tab.kind==='task'){ const t=cvTask(tab.taskId); return t?t.title:(tab.title||'demanda'); }
-  if(tab.kind==='web'){ if(tab.app){ const t=cvTask(tab.taskId); return 'app · '+(t?t.title:'demanda'); } const s=cvSiteUrl(tab.url); return s?(s.video?'vídeo · ':'')+s.host:'Navegador'; }
+  if(tab.kind==='web'){ if(tab.app){ const t=cvTask(tab.taskId); return 'app · '+(t?t.title:'demanda'); } if(typeof artEh==='function' && artEh(tab.url)) return artTituloAba(tab.url); const s=cvSiteUrl(tab.url); return s?(s.video?'vídeo · ':'')+s.host:'Navegador'; }
   if(tab.kind==='device'){ const t=cvTask(tab.taskId); return 'Simulador · '+(t?t.title:''); }
   if(tab.kind==='quadro') return (typeof qdTitleOf==='function')?qdTitleOf(tab):'Quadro';
   if(tab.kind==='doc'){ if(tab.ref) return String(tab.ref).slice(String(tab.ref).indexOf(':')+1).split('/').pop(); const t=cvTask(tab.taskId); return 'Documento · '+(t?t.title:''); }
@@ -739,7 +739,7 @@ function cvProofBtnsHtml(tabId){
   const b=(k, ic, label, tip)=>`<button type="button" class="cvpf" data-cvproof="${k}" data-cvtabid="${escA(tabId)}" aria-label="${escA(label)}" title="${escA(tip)}">${ic}<span>${esc(label)}</span></button>`;
   return `<span class="cvproofs" role="group" aria-label="provas">`+
     b('show', CV_PROOF_IC.show, 'mostrar pro agente', 'manda um print daqui (ou o texto que você selecionou) pra conversa de uma demanda')+
-    b('proof', CV_PROOF_IC.proof, 'anexar como prova', 'salva um print daqui nas provas de uma demanda — conta na entrega')+`</span>`;
+    b('proof', CV_PROOF_IC.proof, 'anexar como prova', 'salva um print daqui nas provas de uma demanda — conta na entrega')+(typeof pvBtnHtml==='function'?pvBtnHtml('cv:'+tabId, 'cvpf'):'')+`</span>`;
 }
 // a mensagem que vai pro agente (o print/anexo é montado pelo attPromptBlock de sempre)
 function cvShowMsg(o){

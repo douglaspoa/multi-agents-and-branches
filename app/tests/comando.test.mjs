@@ -334,7 +334,7 @@ test('voz padrão: a melhor em português, nunca as de brincadeira do macOS', ()
 
 test('voz tratada: presets, ritmo compensa o tom, e a cadeia liga fonte → saída', () => {
   const ini=JS.indexOf('const CMD_VOZ_FX='), fim=JS.indexOf('function cmdVozCtx()');
-  const mk=(ls)=>new Function('lsGet', JS.slice(ini, fim)+'; return { CMD_VOZ_FX, cmdVozFx, cmdVozFxRitmo, cmdVozCadeia };')((k)=>ls[k]);
+  const mk=(ls)=>new Function('lsGet', JS.slice(ini, fim)+'; return { CMD_VOZ_FX, cmdVozFx, cmdVozFxRitmo, cmdVozCadeia, cmdVozUltron };')((k)=>ls[k]);
   const a=mk({});
   assert.equal(a.cmdVozFx().nome, 'natural', 'padrão: natural');
   assert.equal(mk({ cmdvozfx:'nenhum' }).cmdVozFx(), null);
@@ -350,9 +350,14 @@ test('voz tratada: presets, ritmo compensa o tom, e a cadeia liga fonte → saí
     const src=no('fonte'); a.cmdVozCadeia(ctx, src, a.CMD_VOZ_FX[k]);
     const visto=new Set([src]); let mudou=true; while(mudou){ mudou=false; for(const [de, para] of arestas) if(visto.has(de) && !visto.has(para)){ visto.add(para); mudou=true; } }
     assert.ok(visto.has(dest), k+': o áudio chega na saída');
-    assert.ok(arestas.some(([de])=>de.tipo==='comp'), k+': passa pelo compressor');
+    if(!a.CMD_VOZ_FX[k].puro) assert.ok(arestas.some(([de])=>de.tipo==='comp'), k+': passa pelo compressor');
   }
   assert.ok(/id="cmdVozFx"/.test(JS) && /invokeQuiet\('comando_fala'/.test(JS));
+  // Ultron: muda o som sem mudar a duração, não estoura e não inventa som no silêncio
+  const sr=24000, tom=Float32Array.from({ length:sr }, (_,i)=>0.5*Math.sin(2*Math.PI*220*i/sr)), y=a.cmdVozUltron(tom, sr);
+  assert.equal(y.length, tom.length); assert.ok(Math.abs(Math.max(...y.map(Math.abs))-0.9)<1e-3);
+  assert.ok(y.some((v,i)=>Math.abs(v-tom[i])>0.05)); assert.ok(a.cmdVozUltron(new Float32Array(500), sr).every(v=>v===0));
+  assert.ok(!/speech\.platform\.bing/.test(JS), 'nunca o endereço travado do Edge');
 });
 
 test('várias perguntas abertas: a resposta aponta a pergunta — ou ninguém chuta', () => {

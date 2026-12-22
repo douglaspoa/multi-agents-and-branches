@@ -9,6 +9,8 @@
 //!    `remote.urls`, que o app não declara);
 //!  - navegação presa a http(s) (`tauri://`, `file:`, `javascript:`… são recusados);
 //!  - armazenamento ISOLADO e efêmero (`incognito`): cookies do site não se misturam com os do app;
+//!    exceção: abas que abrem no claude.ai (artefatos do Claude) usam um armazenamento próprio e GUARDADO
+//!    (`perfil_guardado`), separado do app e dos outros sites — a pessoa entra na conta uma vez e fica;
 //!  - janela nova (`target=_blank`/`window.open`) abre na MESMA aba (nada de janela solta).
 //! Tudo assíncrono; a posição vem do front (ResizeObserver no painel) — nada de polling aqui.
 
@@ -35,6 +37,14 @@ pub fn url_ok(s: &str) -> Result<Url, String> {
     if !u.username().is_empty() || u.password().is_some() { return Err("endereço com usuário/senha não abre aqui".into()); }
     Ok(u)
 }
+/// Aba que abre no claude.ai guarda o login (artefatos privados pedem a conta da pessoa). Só o site do Claude, por
+/// https; qualquer outro site continua efêmero. Puro (testado).
+pub fn perfil_guardado(u: &Url) -> bool {
+    u.scheme() == "https" && u.host_str().map_or(false, |h| h == "claude.ai" || h == "www.claude.ai")
+}
+/// Identificador fixo do armazenamento das abas do Claude (macOS 14+): nunca o do app, nunca o dos outros sites.
+#[cfg(target_os = "macos")]
+const CLAUDE_STORE: [u8; 16] = *b"sfork-claude-web";
 /// Pra onde o site pode navegar dentro da aba: http(s) e about:blank. Nada de tauri://, file:, data:, javascript:.
 pub fn nav_allowed(u: &Url) -> bool { matches!(u.scheme(), "http" | "https") || u.as_str() == "about:blank" }
 
@@ -82,8 +92,11 @@ pub fn web_open(app: AppHandle, label: String, url: String, rect: Rect) -> Resul
     }
     let b0 = b.unwrap_or(Rect { x: 0.0, y: 0.0, w: 40.0, h: 40.0 });
     let (a1, a2, a3, l1, l2, l3) = (app.clone(), app.clone(), app.clone(), label.clone(), label.clone(), label.clone());
-    let builder = tauri::WebviewBuilder::new(&label, tauri::WebviewUrl::External(u))
-        .incognito(true)
+    let guardado = perfil_guardado(&u);
+    let builder = tauri::WebviewBuilder::new(&label, tauri::WebviewUrl::External(u)).incognito(!guardado);
+    #[cfg(target_os = "macos")]
+    let builder = if guardado { builder.data_store_identifier(CLAUDE_STORE) } else { builder };
+    let builder = builder
         .user_agent(UA)
         .devtools(cfg!(debug_assertions))
         .on_navigation(|u| nav_allowed(u))
@@ -146,11 +159,12 @@ pub fn web_close(app: AppHandle, label: String) -> Result<bool, String> {
 }
 
 /// Print do que o navegador da aba está mostrando (o WKWebView filho inteiro).
-pub async fn snapshot(app: &AppHandle, label: &str) -> Result<Vec<u8>, String> {
+pub async fn snapshot(app: &AppHandle, label: &str) -> Result<Vec<u8>, String> { snapshot_fmt(app, label, false).await }
+pub async fn snapshot_fmt(app: &AppHandle, label: &str, jpeg: bool) -> Result<Vec<u8>, String> {
     let wv = child(app, label).ok_or("o navegador desta aba não está aberto")?;
     let s = wv.size().map_err(|e| e.to_string())?;
     let k = wv.window().scale_factor().unwrap_or(1.0);
-    super::navegador::snapshot_of(&wv, super::navegador::SnapRect { x: 0.0, y: 0.0, w: s.width as f64 / k, h: s.height as f64 / k }).await
+    super::navegador::snapshot_of_fmt(&wv, super::navegador::SnapRect { x: 0.0, y: 0.0, w: s.width as f64 / k, h: s.height as f64 / k }, jpeg).await
 }
 
 #[cfg(test)]
@@ -162,6 +176,14 @@ mod tests {
         assert!(label_ok("sfweb-abc123"));
         for bad in ["main", "sfweb-", "sfweb-ABC", "sfweb-a_b", "sfweb-a.b", "xsfweb-a", "sfweb-a/../main", &("sfweb-".to_string() + &"a".repeat(41))] {
             assert!(!label_ok(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn so_o_claude_guarda_login() {
+        for ok in ["https://claude.ai/artifact/abcdef123", "https://www.claude.ai/login"] { assert!(perfil_guardado(&Url::parse(ok).unwrap()), "{ok}"); }
+        for bad in ["http://claude.ai/artifact/abcdef123", "https://claude.ai.evil.example/x", "https://evil.example/claude.ai", "https://sub.claude.ai/x", "https://youtube.com/watch?v=1"] {
+            assert!(!perfil_guardado(&Url::parse(bad).unwrap()), "{bad}");
         }
     }
 

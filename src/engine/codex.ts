@@ -1,3 +1,4 @@
+import { resumoRule } from "../resumo-padrao.ts";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { readFileSync, statSync } from "node:fs";
@@ -100,7 +101,7 @@ export function buildPrompt(input: RunInput): string {
     " Este motor NÃO tem canal de pergunta ao humano: se algo ESSENCIAL estiver ambíguo ou impossível, registre a dúvida em .cardume/artifacts/QUESTIONS.md, marque o requisito como blocked no requirements.json e finalize honestamente — NUNCA invente nem entregue silenciosamente sem um requisito.";
   const groundRule =
     " EXECUTE ANTES DE AFIRMAR: rode o projeto/testes de verdade nesta worktree (envs semeadas — veja .cardume/AMBIENTE.md) antes de qualquer conclusão; leitura de código não é verificação. Scripts descartáveis em .cardume/tmp/ (fora do diff).";
-  const base = `${adjustRuleOf(input.spec)}Leia .cardume/TASK.yaml e execute a tarefa. ${roleInstr}${refRule}${artifactRule}${reqRule}${askRule}${groundRule}`;
+  const base = `${adjustRuleOf(input.spec)}Leia .cardume/TASK.yaml e execute a tarefa. ${roleInstr}${refRule}${artifactRule}${resumoRule(input.role, input.spec.kind)}${reqRule}${askRule}${groundRule}`;
   const sys = input.systemContext ? `\n\nCONTEXTO DO BARRAMENTO:\n${input.systemContext}` : "";
   const mob = mobileRule({ cwd: input.cwd, role: input.role, spec: input.spec }); // PROVAS MOBILE (mesmo roteiro dos 3 motores)
   return (input.resume ? input.resume.instruction + groundRule + mob : (input.promptOverride ? input.promptOverride + groundRule + mob : base + mob + sys));

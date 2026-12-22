@@ -21,6 +21,19 @@ pub(crate) fn comando_plan(state: State<AppState>, prompt: String, system: Optio
     let tmp = std::env::temp_dir();
     ai_once::ai_once_as("comando", repo_of(&state).ok().as_deref(), ai_once::AiOnce { prompt: &p, tier: ai_once::Tier::Capaz, claude_model: Some("claude-sonnet-5"), claude_extra: &extra, cwd: Some(tmp.as_path()), secs: 90 })
 }
+/// VIA RÁPIDA DO COMANDO (15/12, 89-comando-vivo.js): pedido curto e simples (abrir uma tarefa, ir pra uma tela, ver o que
+/// espera a pessoa) não precisa do agente com ferramentas (mediana medida de 37 s por resposta). Uma chamada enxuta, com o
+/// modelo rápido e um pedido pequeno, devolve UMA linha JSON com a ação; o front valida contra a lista do que é permitido
+/// e, na dúvida, entrega ao agente. Mesmo modo enxuto do comando_plan (sem ferramentas, sem MCP, sem sessão).
+#[tauri::command(async)]
+pub(crate) fn comando_rapido(state: State<AppState>, prompt: String, system: String) -> Result<String, String> {
+    let p: String = prompt.trim().chars().take(12000).collect();
+    let sys: String = system.trim().chars().take(6000).collect();
+    if p.is_empty() || sys.is_empty() { return Err("sem pedido".to_string()); }
+    let extra: Vec<String> = ["--strict-mcp-config", "--tools", "", "--system-prompt", sys.as_str(), "--setting-sources", "", "--no-session-persistence"].iter().map(|x| x.to_string()).collect();
+    let tmp = std::env::temp_dir();
+    ai_once::ai_once_as("comando", repo_of(&state).ok().as_deref(), ai_once::AiOnce { prompt: &p, tier: ai_once::Tier::Rapido, claude_model: Some("claude-haiku-5-5"), claude_extra: &extra, cwd: Some(tmp.as_path()), secs: 20 })
+}
 /// DIÁRIO DO COMANDO: cada pedido, o plano que saiu e se a pessoa confirmou ou disse "não é isso" — uma linha JSON por
 /// evento em ~/.constellation/comando.jsonl (só nesta máquina). É a matéria-prima pra medir a assertividade.
 #[tauri::command(async)]
@@ -54,7 +67,7 @@ pub(crate) fn comando_portavoz_inner(app: tauri::AppHandle, state: State<AppStat
         conn.query_row("SELECT worktree FROM task WHERE id=?1", params![task_id], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string())?.unwrap_or_default()
     };
     let wt = PathBuf::from(wt.trim());
-    if wt.as_os_str().is_empty() || !wt.is_dir() { return Err("a pasta desta tarefa não está mais nesta máquina".to_string()); }
+    if !wt_viva(&wt) { return Err("a pasta desta tarefa não está mais nesta máquina".to_string()); }
     // NUNCA grava sessão nem carrega os ajustes da pasta: os ganchos da worktree (.claude/settings.local.json) registram
     // a sessão de quem roda ali como a DA TAREFA — foi o que cegou o painel em 12/11. A memória do porta-voz vem no pedido.
     let _ = session_id;
@@ -205,6 +218,133 @@ pub(crate) fn comando_anexos_em(agente: &Path, paths: &[String]) -> Result<Vec<S
     }
     Ok(out)
 }
+// ---------- ARQUIVOS DO COMPUTADOR (11/12) ----------
+// O agente do Comando só enxerga a pasta dele. Pra "veja o xls que está em Downloads" ele ganhou duas leituras:
+// listar uma pasta da PESSOA e trazer UM arquivo pro alcance dele. Só dentro da pasta pessoal, nunca em pasta
+// oculta (.ssh, .aws, .config…) nem em ~/Library — é onde moram chaves e senhas.
+/// "Downloads", "/Downloads", "~/Downloads/x.xls", "documentos" → caminho real dentro da pasta pessoal. Puro (não toca o disco).
+pub(crate) fn comando_caminho(home: &Path, entrada: &str) -> Result<PathBuf, String> {
+    let e = entrada.trim().trim_matches(|c| c == '"' || c == '\'' || c == '`');
+    if e.is_empty() { return Err("diga a pasta ou o arquivo (ex.: Downloads)".into()); }
+    let h = home.display().to_string();
+    let rel = if let Some(r) = e.strip_prefix("~/") { r.to_string() } else if e == "~" { String::new() }
+        else if let Some(r) = e.strip_prefix(&format!("{h}/")) { r.to_string() } else if e == h { String::new() }
+        else { e.trim_start_matches('/').to_string() };
+    let mut partes: Vec<String> = Vec::new();
+    for (i, p) in rel.split('/').filter(|x| !x.is_empty()).enumerate() {
+        if p == "." { continue; }
+        if p == ".." { return Err("caminho com “..” não é aceito".into()); }
+        if p.starts_with('.') { return Err("pastas e arquivos ocultos (que começam com ponto) ficam fora do alcance".into()); }
+        let nome = if i == 0 { match p.to_lowercase().as_str() {
+            "downloads" | "download" | "transferências" | "transferencias" => "Downloads".to_string(),
+            "desktop" | "mesa" | "área de trabalho" | "area de trabalho" => "Desktop".to_string(),
+            "documents" | "documentos" => "Documents".to_string(),
+            "library" | "biblioteca" => return Err("a pasta Library (dados e chaves dos apps) fica fora do alcance".into()),
+            _ => p.to_string() } } else { p.to_string() };
+        partes.push(nome);
+    }
+    Ok(partes.iter().fold(home.to_path_buf(), |a, p| a.join(p)))
+}
+/// O caminho REAL (atalhos resolvidos) tem que continuar dentro da pasta pessoal e fora de pasta oculta/Library:
+/// um atalho em Downloads apontando pra ~/.ssh ou /etc não vira porta dos fundos.
+pub(crate) fn comando_real(home: &Path, p: &Path) -> Result<PathBuf, String> {
+    let (h, real) = (home.canonicalize().map_err(|e| e.to_string())?, p.canonicalize().map_err(|_| format!("não achei {}", p.display()))?);
+    let rel = real.strip_prefix(&h).map_err(|_| "esse caminho aponta pra fora da sua pasta pessoal".to_string())?;
+    if rel.components().next().map(|c| c.as_os_str() == "Library").unwrap_or(false) || rel.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) { return Err("esse caminho aponta pra uma pasta fora do alcance (oculta ou Library)".into()); }
+    Ok(real)
+}
+#[derive(Serialize)]
+pub(crate) struct ComandoItem { nome: String, caminho: String, pasta: bool, tamanho: u64, mexido: u64 }
+/// O que tem numa pasta da pessoa: mais novos primeiro, até 80; `filtro` = pedaço do nome (ex.: "xls").
+#[tauri::command(async)]
+pub(crate) fn comando_pasta(pasta: String, filtro: Option<String>) -> Result<Vec<ComandoItem>, String> {
+    comando_pasta_em(Path::new(&home_dir_s()), &pasta, filtro.as_deref())
+}
+pub(crate) fn comando_pasta_em(home: &Path, pasta: &str, filtro: Option<&str>) -> Result<Vec<ComandoItem>, String> {
+    let dir = comando_caminho(home, pasta)?;
+    if !dir.is_dir() { return Err(format!("não achei a pasta {}", dir.display())); }
+    let dir = comando_real(home, &dir)?;
+    let f = filtro.unwrap_or("").trim().to_lowercase();
+    let mut itens: Vec<ComandoItem> = std::fs::read_dir(&dir).map_err(|e| format!("não consegui abrir {}: {e}", dir.display()))?.flatten().filter_map(|e| {
+        let nome = e.file_name().to_string_lossy().to_string();
+        if nome.starts_with('.') || (!f.is_empty() && !nome.to_lowercase().contains(&f)) { return None; }
+        let m = e.metadata().ok()?;
+        let mexido = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+        Some(ComandoItem { caminho: e.path().display().to_string(), nome, pasta: m.is_dir(), tamanho: if m.is_dir() { 0 } else { m.len() }, mexido })
+    }).collect();
+    itens.sort_by(|a, b| b.mexido.cmp(&a.mexido));
+    itens.truncate(80);
+    Ok(itens)
+}
+/// Traz UM arquivo da pessoa pro alcance do agente (cópia em anexos/) e o descreve como um anexo: texto e planilha
+/// já vêm lidos; imagem e PDF o agente abre pelo caminho relativo devolvido em `rel`.
+#[tauri::command(async)]
+pub(crate) fn comando_arquivo(caminho: String) -> Result<Attachment, String> {
+    comando_arquivo_em(Path::new(&home_dir_s()), &comando_agente_dir(), &caminho)
+}
+pub(crate) fn comando_arquivo_em(home: &Path, agente: &Path, caminho: &str) -> Result<Attachment, String> {
+    let src = comando_caminho(home, caminho)?;
+    if !src.is_file() { return Err(format!("não achei o arquivo {}", src.display())); }
+    let src = comando_real(home, &src)?;
+    if std::fs::metadata(&src).map(|m| m.len()).unwrap_or(0) > 25_000_000 { return Err("arquivo maior que 25 MB".into()); }
+    let rels = comando_anexos_em(agente, &[src.display().to_string()])?;
+    let rel = rels.into_iter().next().filter(|r| !r.is_empty()).ok_or("não consegui copiar o arquivo")?;
+    let dest = agente.join(&rel);
+    let nome = src.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| "arquivo".into());
+    let mut a = describe_attachment(&dest, nome, rel)?;
+    a.data_url = None; // a miniatura não vai pro agente
+    Ok(a)
+}
+#[cfg(test)]
+mod comando_arquivos_tests {
+    use super::*;
+    #[test]
+    fn caminho_fica_na_pasta_pessoal_e_fora_do_que_guarda_chaves() {
+        let h = Path::new("/Users/fulana");
+        let ok = |e: &str| comando_caminho(h, e).unwrap().display().to_string();
+        assert_eq!(ok("Downloads"), "/Users/fulana/Downloads");
+        assert_eq!(ok("/Downloads"), "/Users/fulana/Downloads", "a pessoa escreve /Downloads querendo a dela");
+        assert_eq!(ok("downloads/Relatorio Final.xls"), "/Users/fulana/Downloads/Relatorio Final.xls");
+        assert_eq!(ok("~/Documents/a.pdf"), "/Users/fulana/Documents/a.pdf");
+        assert_eq!(ok("/Users/fulana/Desktop"), "/Users/fulana/Desktop");
+        assert_eq!(ok("documentos"), "/Users/fulana/Documents");
+        assert_eq!(ok("`mesa`"), "/Users/fulana/Desktop");
+        for ruim in ["", "~/.ssh/id_rsa", ".aws", "Downloads/../.ssh", "Library/Keychains", "~/Library", "Documents/.env"] {
+            assert!(comando_caminho(h, ruim).is_err(), "tinha que recusar {ruim:?}");
+        }
+        // caminho de OUTRA pessoa/sistema cai dentro da pasta pessoal (não escapa): /etc/passwd → ~/etc/passwd
+        assert_eq!(ok("/etc/passwd"), "/Users/fulana/etc/passwd");
+    }
+    #[test]
+    fn lista_a_pasta_filtra_e_traz_o_arquivo_lido() {
+        let d = std::env::temp_dir().join(format!("sf-cmd-arq-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (home, ag) = (d.join("casa"), d.join("agente"));
+        std::fs::create_dir_all(home.join("Downloads").join("sub")).unwrap();
+        std::fs::write(home.join("Downloads").join("pedidos.csv"), "cliente;total\nLoja A;10\n").unwrap();
+        std::fs::write(home.join("Downloads").join("foto.png"), b"x").unwrap();
+        std::fs::write(home.join("Downloads").join(".oculto"), b"x").unwrap();
+        let todos = comando_pasta_em(&home, "/Downloads", None).unwrap();
+        let nomes: Vec<&str> = todos.iter().map(|i| i.nome.as_str()).collect();
+        assert!(nomes.contains(&"pedidos.csv") && nomes.contains(&"foto.png") && nomes.contains(&"sub") && !nomes.contains(&".oculto"), "{nomes:?}");
+        assert!(todos.iter().find(|i| i.nome == "sub").unwrap().pasta);
+        let so = comando_pasta_em(&home, "downloads", Some("CSV")).unwrap();
+        assert_eq!(so.len(), 1); assert_eq!(so[0].tamanho, 24);
+        assert!(comando_pasta_em(&home, "NaoExiste", None).is_err());
+        let a = comando_arquivo_em(&home, &ag, "Downloads/pedidos.csv").unwrap();
+        assert_eq!(a.kind, "text"); assert!(a.text.as_deref().unwrap().contains("Loja A")); assert!(a.rel.starts_with("anexos/pedidos"));
+        assert!(ag.join(&a.rel).is_file(), "a cópia fica na pasta do agente");
+        assert!(comando_arquivo_em(&home, &ag, "Downloads/sub").is_err(), "pasta não é arquivo");
+        assert!(comando_arquivo_em(&home, &ag, "Downloads/.oculto").is_err());
+        #[cfg(unix)]
+        { std::fs::create_dir_all(home.join(".ssh")).unwrap(); std::fs::write(home.join(".ssh").join("chave"), b"segredo").unwrap(); std::fs::write(d.join("fora.txt"), b"fora").unwrap();
+          std::os::unix::fs::symlink(home.join(".ssh").join("chave"), home.join("Downloads").join("atalho.txt")).unwrap();
+          std::os::unix::fs::symlink(d.join("fora.txt"), home.join("Downloads").join("fora.txt")).unwrap();
+          assert!(comando_arquivo_em(&home, &ag, "Downloads/atalho.txt").is_err(), "atalho pra pasta oculta não passa");
+          assert!(comando_arquivo_em(&home, &ag, "Downloads/fora.txt").is_err(), "atalho pra fora da pasta pessoal não passa"); }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
 #[cfg(all(test, unix))]
 mod comando_orfao_tests {
     use super::*;
@@ -331,6 +471,50 @@ pub(crate) fn comando_fala(texto: String, voz: String, ritmo: u32) -> Result<Str
     Ok(base64_encode(&bytes))
 }
 
+/// VOZ NEURAL (15/12): o serviço OFICIAL de fala da Microsoft, com a chave da própria pessoa (cofre da conta). O texto da
+/// resposta SAI da máquina — por isso só roda quando ela escolhe a voz Ultron e cadastra a chave; sem chave, o app fala local.
+/// De propósito não usamos o endereço gratuito do navegador Edge: ele é travado pra outros programas.
+pub(crate) const FALA_NEURAL_VOZ: &str = "pt-BR-AntonioNeural";
+/// A região vira pedaço do endereço: só letras minúsculas e números, pra chave nunca ir pra outro servidor.
+pub(crate) fn fala_neural_url(regiao: &str) -> Option<String> {
+    let r = regiao.trim().to_lowercase();
+    if r.len() < 3 || r.len() > 30 || !r.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) { return None; }
+    Some(format!("https://{r}.tts.speech.microsoft.com/cognitiveservices/v1"))
+}
+/// Mesma receita de fala do Ultron: um pouco mais lenta e mais grave. O efeito metálico é do app (cmdVozUltron).
+pub(crate) fn fala_neural_ssml(texto: &str) -> String {
+    let t = texto.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;");
+    format!("<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='pt-BR'><voice name='{FALA_NEURAL_VOZ}'><prosody rate='-6%' pitch='-12Hz'>{t}</prosody></voice></speak>")
+}
+pub(crate) fn fala_neural_em(url: &str, chave: &str, texto: &str) -> Result<Vec<u8>, String> {
+    if chave.is_empty() || !chave.chars().all(|c| c.is_ascii_graphic()) { return Err("FALA_CHAVE_RECUSADA".into()); }
+    let mut files = ai_once::TmpFiles(vec![]);
+    let hdr = ai_once::tmp_private(&mut files, "fh", &format!("Ocp-Apim-Subscription-Key: {chave}\nContent-Type: application/ssml+xml\nX-Microsoft-OutputFormat: riff-24khz-16bit-mono-pcm\nUser-Agent: Starfork\n"))?;
+    let body = ai_once::tmp_private(&mut files, "fb", &fala_neural_ssml(texto))?;
+    let som = ai_once::tmp_private(&mut files, "fs", "")?;
+    let mut c = Command::new("curl");
+    c.args(ai_once::gateway_curl_args(url, &hdr, &body, 12)).arg("-o").arg(&som).args(["-w", "%{http_code}"]);
+    let out = output_timeout(c, 15).map_err(|_| "FALA_SEM_REDE".to_string())?;
+    let bytes = std::fs::read(&som).unwrap_or_default();
+    match String::from_utf8_lossy(&out.stdout).trim() {
+        "200" if out.status.success() && bytes.len() > 1000 && bytes.starts_with(b"RIFF") => Ok(bytes),
+        "200" => Err("FALA_SEM_AUDIO".into()),
+        "401" | "403" => Err("FALA_CHAVE_RECUSADA".into()),
+        "429" => Err("FALA_COTA".into()),
+        "" | "000" => Err("FALA_SEM_REDE".into()),
+        n => Err(format!("FALA_HTTP_{n}")),
+    }
+}
+#[tauri::command(async)]
+pub(crate) fn comando_fala_neural(texto: String) -> Result<String, String> {
+    let texto: String = texto.chars().map(|c| if c.is_control() { ' ' } else { c }).take(900).collect();
+    let texto = texto.trim();
+    if texto.is_empty() { return Err("sem texto pra falar".into()); }
+    let chave = llm_env_get("AZURE_SPEECH_KEY").filter(|k| !k.is_empty()).ok_or("FALA_SEM_CHAVE")?;
+    let url = fala_neural_url(&llm_env_get("AZURE_SPEECH_REGION").unwrap_or_default()).ok_or("FALA_SEM_CHAVE")?;
+    Ok(base64_encode(&fala_neural_em(&url, &chave, texto)?))
+}
+
 #[tauri::command(async)]
 pub(crate) fn comando_pagina_foto(state: State<AppState>, task_id: String, url: String) -> Result<PaginaFoto, String> {
     let url = url.trim().to_string();
@@ -341,7 +525,7 @@ pub(crate) fn comando_pagina_foto(state: State<AppState>, task_id: String, url: 
         conn.query_row("SELECT worktree FROM task WHERE id=?1", params![task_id], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string())?.unwrap_or_default()
     };
     let wt = PathBuf::from(wt.trim());
-    if wt.as_os_str().is_empty() || !wt.is_dir() { return Err("a pasta desta tarefa não está mais nesta máquina".to_string()); }
+    if !wt_viva(&wt) { return Err("a pasta desta tarefa não está mais nesta máquina".to_string()); }
     let (nome, bin) = navegador_sem_janela().ok_or("PAGINA_SEM_NAVEGADOR: não achei Chrome, Edge, Brave nem Chromium instalado pra abrir a página sem janela")?;
     let dir = wt.join(".cardume").join("olhar");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

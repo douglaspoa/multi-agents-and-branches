@@ -32,6 +32,8 @@ mod learn;
 mod media_proto;
 mod navegador;
 mod navexterno;
+mod artefatos_claude;
+mod modelos;
 mod memoria;
 mod quem;
 mod estilo;
@@ -53,6 +55,8 @@ mod comando;
 use comando::*;
 mod tarefas;
 use tarefas::*;
+mod painel;
+use painel::*;
 mod snapshot;
 use snapshot::*;
 mod skills;
@@ -2398,6 +2402,55 @@ fn clear_draft(state: State<AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// Artefatos do Claude citados nas falas das tarefas deste projeto (links `claude.ai/artifact/…`), do mais novo pro
+/// mais antigo, um por endereço. Só leitura; o LIKE corta o grosso e `artefatos_claude::extrair` confere cada link.
+#[tauri::command(async)]
+fn artefatos_claude_listar(state: State<AppState>) -> Result<Vec<serde_json::Value>, String> {
+    let path = state.db.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or("repo não definido")?;
+    let conn = open(&path)?;
+    let rows = conn
+        .prepare("SELECT task_id,agent,ts,text FROM event WHERE text LIKE '%claude.ai/%artifact%' ORDER BY id DESC LIMIT 3000")
+        .map_err(|e| e.to_string())?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?)))
+        .and_then(|it| it.collect::<Result<Vec<_>, _>>())
+        .map_err(|e| e.to_string())?;
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    let mut pos: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for (task_id, agent, ts, text) in rows {
+        for a in artefatos_claude::extrair(&text) {
+            match pos.get(&a.url) {
+                // já visto numa fala mais nova: só aproveita o nome, se a mais nova não trouxe
+                Some(&i) => { if !a.titulo.is_empty() && out[i]["title"].as_str().map_or(true, |t| t.is_empty()) { out[i]["title"] = serde_json::json!(a.titulo); } }
+                None => { pos.insert(a.url.clone(), out.len()); out.push(serde_json::json!({ "url": a.url, "id": a.id, "title": a.titulo, "taskId": task_id, "agent": agent, "ts": ts })); }
+            }
+        }
+        if out.len() >= 300 { break; }
+    }
+    // No terminal a fala do agente não passa pelo banco: o link está no histórico do Claude Code e nos arquivos da tarefa
+    let tarefas = conn
+        .prepare("SELECT id,worktree FROM task ORDER BY created_at DESC LIMIT 200")
+        .and_then(|mut st| st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).and_then(|it| it.collect::<Result<Vec<_>, _>>()))
+        .unwrap_or_default();
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from) {
+        for (task_id, worktree) in tarefas {
+            if worktree.trim().is_empty() { continue; }
+            for f in artefatos_claude::da_tarefa(Path::new(&worktree), &home) {
+                match pos.get(&f.achado.url) {
+                    Some(&i) => {
+                        if !f.achado.titulo.is_empty() { out[i]["title"] = serde_json::json!(f.achado.titulo); }
+                        if f.resumo { out[i]["resumo"] = serde_json::json!(true); }
+                        if out[i]["taskId"].as_str().map_or(true, |t| t.is_empty()) { out[i]["taskId"] = serde_json::json!(task_id); }
+                    }
+                    None => { pos.insert(f.achado.url.clone(), out.len()); out.push(serde_json::json!({ "url": f.achado.url, "id": f.achado.id, "title": f.achado.titulo, "taskId": task_id, "agent": "", "ts": f.ts_ms, "resumo": f.resumo })); }
+                }
+            }
+        }
+    }
+    out.sort_by_key(|a| std::cmp::Reverse(a["ts"].as_i64().unwrap_or(0)));
+    out.truncate(300);
+    Ok(out)
+}
+
 /// Eventos COMPLETOS de uma tarefa (texto inteiro), incremental via since_id —
 /// alimenta a conversa do workspace sem inflar o snapshot de 1s.
 #[tauri::command(async)]
@@ -2808,6 +2861,8 @@ fn set_task_model(state: State<AppState>, task_id: String, model: String) -> Res
     let set_model = |v: &mut serde_json::Value| {
         if let Some(o) = v.as_object_mut() {
             if m.is_empty() { o.remove("model"); } else { o.insert("model".into(), serde_json::Value::String(m.clone())); }
+            // escolha da PESSOA: sai a marca do automático (src/model-choice.ts) — vazio devolve a etapa pro automático
+            o.remove("modelBy"); o.remove("modelWhy");
         }
     };
     let mut roles: serde_json::Value = serde_json::from_str(&roles_json).unwrap_or(serde_json::Value::Array(vec![]));
@@ -3018,7 +3073,7 @@ fn orch_sync_base(state: State<AppState>, task_id: String) -> Result<String, Str
     let (wt, base): (String, String) = conn
         .query_row("SELECT worktree, base FROM task WHERE id=?1", params![task_id], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(|e| e.to_string())?;
-    if wt.is_empty() || base.is_empty() || !PathBuf::from(&wt).is_dir() { return Ok("sem worktree".into()); }
+    if wt.is_empty() || base.is_empty() || !wt_viva(Path::new(&wt)) { return Ok("sem worktree".into()); }
     let ahead = Command::new("git").args(["-C", &wt, "rev-list", "--count", &format!("{base}..HEAD")]).output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<i64>().unwrap_or(1)).unwrap_or(1);
     if ahead > 0 { return Ok(format!("worktree já tem {ahead} commit(s) próprios — mantida")); }
@@ -4472,6 +4527,32 @@ async fn web_snapshot(app: tauri::AppHandle, state: State<'_, AppState>, task_id
     save_snapshot(&state, &task_id, png, &dest, name)
 }
 
+/// Um quadro do vídeo da prova (JPEG em base64): o pedaço da janela (Prévia) ou o Navegador da aba (`label`).
+#[tauri::command]
+async fn prova_quadro(app: tauri::AppHandle, rect: Option<navegador::SnapRect>, label: Option<String>) -> Result<String, String> {
+    let jpg = match (label, rect) {
+        (Some(l), _) => navexterno::snapshot_fmt(&app, &l, true).await?,
+        (None, Some(r)) => navegador::snapshot_fmt(&app, r, true).await?,
+        _ => return Err("nada pra gravar".into()),
+    };
+    Ok(base64_encode(&jpg))
+}
+
+/// O vídeo pronto → `.cardume/artifacts/browser-<n>.mp4` da worktree: entra nas provas igual ao print.
+#[tauri::command(async)]
+fn prova_video_salva(state: State<'_, AppState>, task_id: String, dados: String) -> Result<serde_json::Value, String> {
+    if dados.len() > navegador::VIDEO_MAX / 3 * 4 + 8 { return Err("o vídeo ficou grande demais — grave um trecho mais curto".into()); }
+    let b = base64_decode(&dados).ok_or("não consegui ler o vídeo gravado")?;
+    let ext = navegador::video_ext(&b)?;
+    let (wt, _) = task_wt_base(&state, &task_id)?;
+    let dir = wt.join(".cardume").join("artifacts");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("não criei a pasta de artefatos: {e}"))?;
+    let n = navegador::next_artifact_name_ext(&dir, ext);
+    std::fs::write(dir.join(&n), &b).map_err(|e| format!("não salvei o vídeo: {e}"))?;
+    web_log(format!("[prova] {task_id}: vídeo salvo em .cardume/artifacts/{n} ({} KB)", b.len() / 1024));
+    Ok(serde_json::json!({ "name": n, "rel": format!(".cardume/artifacts/{n}"), "size": b.len() }))
+}
+
 /// PNG → `.cardume/artifacts/browser-<n>.png` (dest "artifact", vale como prova) ou anexo da tarefa (.cardume/refs).
 fn save_snapshot(state: &State<'_, AppState>, task_id: &str, png: Vec<u8>, dest: &str, name: Option<String>) -> Result<serde_json::Value, String> {
     let task_id = task_id.to_string();
@@ -4841,6 +4922,8 @@ pub fn run() {
             agent_restore_persona,
             agent_stats::agent_stats,
             agent_stats::agent_card,
+            modelos::modelos_estado,
+            modelos::modelos_pesquisar,
             curador::curator_state,
             curador::curator_inputs,
             curador::curator_archived,
@@ -5003,6 +5086,8 @@ pub fn run() {
             import_skill_md,
             git_skills,
             list_all_tasks,
+            painel_progresso,
+            painel_agentes,
             list_done_tasks,
             read_settings,
             write_setting,
@@ -5094,6 +5179,7 @@ pub fn run() {
             read_artifact_raw,
             ai_decompose,
             comando_plan,
+            comando_rapido,
             comando_log,
             comando_portavoz,
             comando_agente,
@@ -5109,6 +5195,8 @@ pub fn run() {
             vigia::vigia_publicar, vigia::vigia_lido, vigia::vigia_feitos,
             vigia::vigia_comentar,
             comando_anexos,
+            comando_pasta,
+            comando_arquivo,
             pendencias_ler,
             pendencias_gravar,
             comando_agente_stop,
@@ -5116,6 +5204,7 @@ pub fn run() {
             comando_ponte_responder,
             comando_pagina_foto,
             comando_fala,
+            comando_fala_neural,
             comando_portavoz_stop,
             daily_digest,
             ai_daily,
@@ -5168,6 +5257,9 @@ pub fn run() {
             browser_close,
             browser_snapshot,
             web_snapshot,
+            prova_quadro,
+            prova_video_salva,
+            artefatos_claude_listar,
             navexterno::web_open,
             navexterno::web_bounds,
             navexterno::web_show,
@@ -5287,6 +5379,39 @@ mod cardume_hygiene_tests {
         assert_eq!(fala_voz_do_say(lista, "").as_deref(), Some("Luciana (Aprimorada)"));
         assert_eq!(fala_voz_do_say("Eddy (Português (Brasil)) pt_BR    # Olá\nLuciana             pt_BR    # Olá\n", "").as_deref(), Some("Luciana"));
         assert_eq!(fala_voz_do_say("Samantha            en_US    # Hello!\n", ""), None);
+    }
+
+    #[test]
+    fn fala_neural_so_no_endereco_oficial_e_chave_fora_do_argv() {
+        assert_eq!(fala_neural_url(" BrazilSouth ").as_deref(), Some("https://brazilsouth.tts.speech.microsoft.com/cognitiveservices/v1"));
+        for r in ["", "a", "evil.com/", "evil.com#", "brazil south", "x@y"] { assert_eq!(fala_neural_url(r), None, "{r}"); }
+        let x = fala_neural_ssml("a < b & \"c\"</voice>");
+        assert!(x.contains("a &lt; b &amp; &quot;c&quot;&lt;/voice&gt;") && x.matches("</voice>").count() == 1, "{x}");
+        assert_eq!(fala_neural_em("http://127.0.0.1:9/", "chave\nOutro: x", "oi").unwrap_err(), "FALA_CHAVE_RECUSADA");
+        let servidor = |status: &'static str, corpo: Vec<u8>| {
+            use std::io::{Read, Write};
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let porta = l.local_addr().unwrap().port();
+            let h = std::thread::spawn(move || {
+                let (mut s, _) = l.accept().unwrap();
+                let (mut buf, mut ch) = (Vec::new(), [0u8; 4096]);
+                loop { let n = s.read(&mut ch).unwrap(); if n == 0 { break; } buf.extend_from_slice(&ch[..n]); if String::from_utf8_lossy(&buf).contains("</speak>") { break; } }
+                let _ = s.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", corpo.len()).as_bytes());
+                let _ = s.write_all(&corpo);
+                String::from_utf8_lossy(&buf).to_string()
+            });
+            (format!("http://127.0.0.1:{porta}/v1"), h)
+        };
+        let mut wav = b"RIFF".to_vec(); wav.extend(vec![7u8; 4000]);
+        let (u, h) = servidor("200 OK", wav.clone());
+        assert_eq!(fala_neural_em(&u, "segredo-de-teste", "olá").unwrap(), wav);
+        let req = h.join().unwrap();
+        assert!(req.contains("Ocp-Apim-Subscription-Key: segredo-de-teste") && req.contains("riff-24khz-16bit-mono-pcm") && req.contains(FALA_NEURAL_VOZ) && req.contains("olá"), "{req}");
+        for (st, e) in [("401 Unauthorized", "FALA_CHAVE_RECUSADA"), ("429 Too Many Requests", "FALA_COTA"), ("500 Erro", "FALA_HTTP_500"), ("200 OK", "FALA_SEM_AUDIO")] {
+            let (u, h) = servidor(st, b"nada".to_vec());
+            assert_eq!(fala_neural_em(&u, "k", "oi").unwrap_err(), e); let _ = h.join();
+        }
+        assert_eq!(fala_neural_em("http://127.0.0.1:9/", "k", "oi").unwrap_err(), "FALA_SEM_REDE");
     }
 
     #[test]

@@ -101,6 +101,18 @@ try{
     const img=await until(()=>[...document.querySelectorAll('.cvdoc img, .cvpb img')].find(i=>i.naturalWidth>0), 12000);
     await ok('abrir imagem: a imagem carrega dentro do app, sem aviso de erro', !!img && !document.querySelector('.toast.warn, .toast.err, .toast.bad'), (img?img.naturalWidth+'px':'sem <img> carregada')+' · avisos='+[...document.querySelectorAll('.toast')].map(t=>t.textContent.slice(0,50)).join(' | ')); await sleep(400); await R('SHOT abrir-imagem'); await sleep(900);
     openTab('comando'); await until(()=>document.getElementById('cmdQ'), 15000); await sleep(500); }
+  // voz Ultron: sem chave cadastrada, pede a chave e, se a pessoa dispensar, fala com o efeito sobre a voz do macOS
+  { const orig=cmdVoiceListen, antes=lsGet('cmdvozfx')||'natural'; cmdVoiceListen=()=>{}; CMDV.on=true; CMDV.fxFalhou=false; CMDV.neuralAte=0; cmdVozPaint();
+    try{ const sel=$id('cmdVozFx'); sel.value='ultron'; sel.dispatchEvent(new Event('change'));
+      const folha=await until(()=>document.querySelector('.sfsheet [data-sh-in][type=password]'), 6000), tx=(document.querySelector('.sfsheet')||{}).textContent||'';
+      await ok('voz Ultron: escolher sem chave pede a chave e avisa que o texto sai da máquina', !!folha && /passa a ir pra Microsoft/.test(tx), tx.slice(0,160)); await R('SHOT voz-ultron-chave'); await sleep(900);
+      const no=document.querySelector('.sfsheet [data-sh-no]'); if(no) no.click();
+      const tocou=await until(()=>!!CMDV.src, 12000), b=tocou&&CMDV.src.buffer.getChannelData(0); let pico=0; if(b) for(const v of b) pico=Math.max(pico, Math.abs(v));
+      await ok('voz Ultron: sem chave, o efeito toca sobre a voz do macOS', !!tocou && Math.abs(pico-0.9)<0.01 && Math.abs(CMDV.src.playbackRate.value-0.84)<0.01 && !document.querySelector('.toast.warn'), 'pico='+pico.toFixed(3)+' · escolha='+lsGet('cmdvozfx'));
+      await ok('voz Ultron: o seletor fica em Ultron e oferece trocar a chave', sel.value==='ultron' && !!sel.querySelector('option[value="ultron-chave"]'), sel.value);
+      let erro=''; try{ await invokeQuiet('comando_fala_neural',{ texto:'teste' }); }catch(e){ erro=String((e&&e.message)||e); }
+      await ok('voz Ultron: sem chave nada vai pra internet', /FALA_SEM_CHAVE/.test(erro), erro);
+    }finally{ cmdVozCala(); CMDV.on=false; CMDV.speaking=false; CMDV.neuralAte=0; lsSet('cmdvozfx', antes); cmdVoiceListen=orig; cmdVozPaint(); cmdVoicePaint(); } }
   // voz tratada: o app grava a fala com a voz do macOS, decodifica e toca pela cadeia de filtros (sem ligar o microfone)
   { let wav=''; try{ wav=await invokeQuiet('comando_fala',{ texto:'Teste da voz tratada.', voz:'', ritmo:190 }); }catch(e){ wav='ERRO '+String((e&&e.message)||e); }
     await ok('voz tratada: o app grava a fala do macOS em WAV', /^UklGR/.test(wav) && wav.length>20000, String(wav).slice(0,40)+' · '+String(wav).length);
@@ -460,9 +472,10 @@ try{
     await ok('pendências: ligar tarefa pelo painel (escolhendo na lista)', pdLista()[1].tarefas.length===antes+1 && pdLista()[1].tarefas.some(t=>t.id===R9[8].id));
     /* todas as tarefas ligadas terminaram → destaque no painel + aviso no chat, UMA vez */
     { const p=pdNova('Levar a entrega pra homol', Date.now(), 'pz1'), enc={ id:'zz-905', title:'Tarefa já integrada', status:'merged', flag:'closed' }; state.tasks.push(enc); p.tarefas=[{ id:'zz-905', code:'', title:'Tarefa já integrada', repo:'' }]; PD.itens.unshift(p);
-      const n0=cmdMsgs().length; pdVigia(); pdVigia(); if(!state.tasks.includes(enc)) state.tasks.push(enc); CMD.sideHtml=null; cmdPaint(true); await sleep(300);
+      const n0=cmdMsgs().length; pdVigia(); pdVigia(); if(!state.tasks.includes(enc)) state.tasks.push(enc); CMD.sideHtml=null; cmdPaint(true);
+      const destaque=!!side.querySelector('.pdi.pronta [data-pdconclui]'); await sleep(300); // lido na hora: uma atualização do app no meio da espera troca state.tasks e leva a tarefa de mentira embora
       const avisos=cmdMsgs().slice(n0).filter(m=>/pronta pra concluir/.test(m.text||''));
-      await ok('pendências: quando as tarefas ligadas terminam, avisa no chat uma vez e destaca no painel', avisos.length===1 && /Levar a entrega pra homol/.test(avisos[0].text) && !!side.querySelector('.pdi.pronta [data-pdconclui]'), 'avisos='+avisos.length);
+      await ok('pendências: quando as tarefas ligadas terminam, avisa no chat uma vez e destaca no painel', avisos.length===1 && /Levar a entrega pra homol/.test(avisos[0].text) && destaque, 'avisos='+avisos.length+' destaque='+destaque);
       await sleep(200); await R('SHOT pendencias'); await sleep(500);
       const r8=await cmdAgFerramenta({ tool:'agir', args:{ acao:'concluir_pendencia', alvo:'entrega pra homol' } });
       await ok('pendências: "terminei" conclui a pendência', /Concluí a pendência/.test(r8) && pdLista().find(x=>x.id==='pz1').feita===true, r8.slice(0,90));
@@ -474,9 +487,33 @@ try{
     /* marcar a caixa no painel conclui; recolher esconde o painel */
     { const cb=side.querySelector('.pdi:not(.feita) [data-pdfeita]'), id=cb.dataset.pdfeita; cb.checked=true; cb.dispatchEvent(new Event('change', { bubbles:true })); await sleep(250);
       await ok('pendências: marcar a caixa conclui', pdLista().find(x=>x.id===id).feita===true && /Concluídas \(\d\)/.test(side.textContent)); }
-    document.getElementById('cmdPainelBtn').click(); await sleep(300); const recolhido=document.getElementById('cmdSide').hidden && document.querySelector('.cmdpg').classList.contains('solo') && /Mostrar pendências/.test(document.getElementById('cmdPainelBtn').textContent);
+    document.getElementById('cmdPainelBtn').click(); await sleep(300); const recolhido=document.getElementById('cmdSide').hidden && document.querySelector('.cmdpg').classList.contains('solo') && /Mostrar tarefas e pendências/.test(document.getElementById('cmdPainelBtn').textContent);
     document.getElementById('cmdPainelBtn').click(); await sleep(300);
     await ok('pendências: o botão recolhe o painel (a conversa ocupa a tela) e traz de volta', recolhido && !!document.querySelector('#cmdSide .pdpn'));
+    /* AO VIVO (15/12): a via rápida abre a tarefa (com o foco na tela), responde em cartão, e na dúvida entrega ao agente */
+    { const refs=cmdRefs(), alvo=refs[0]; openTab('comando'); await sleep(300);
+      cmdMsgs().push({ r:'bot', k:'txt', text:'Pronto.' }); // a conversa não está no meio de uma pergunta do Comando
+      const n0=cmdMsgs().length; let viuFoco=false; const olho=setInterval(()=>{ if(document.querySelector('.cmdvivo-foco')) viuFoco=true; }, 40);
+      const t0=Date.now(); await cmdSay('via rapida abre a primeira'); const dur=Date.now()-t0; clearInterval(olho); await sleep(500);
+      const tAlvo=alvo&&T(alvo.id), rasc=!!tAlvo && tAlvo.status==='draft' && !taskStarted(tAlvo); // rascunho não iniciado abre no editor (openOrEdit): qual tarefa é a primeira depende de quando o app conferiu as integradas
+      const abriu=!!alvo && (activeTab==='task:'+alvo.id || (rasc && /^form:/.test(String(activeTab)))), dep=(()=>{ const m=cmdMsgs(); let i=m.length-1; while(i>=0 && !(m[i].r==='you' && /via rapida abre a primeira/.test(m[i].text||''))) i--; return i<0?[]:m.slice(i+1); })(), disse=dep.some(m=>/^Abrindo /.test(m.text||'')); // pelo pedido, não pela posição: a conversa guarda um teto de mensagens e corta as antigas
+      await ok('ao vivo: pedido curto abre a tarefa pela via rápida, mostrando o foco na tela, sem subir o agente', abriu && disse && viuFoco && !dep.some(m=>m.ag), 'disse='+disse+' depois='+dep.map(m=>(m.k||m.r)+':'+String(m.text||'').slice(0,24)).join('|')+' aba='+activeTab+' alvo='+(alvo&&alvo.id)+(rasc?' (rascunho)':'')+' foco='+viuFoco+' ms='+dur);
+      openTab('comando'); await sleep(300); const n1=cmdMsgs().length; await cmdSay('via rapida o que me espera'); await sleep(300);
+      await ok('ao vivo: leitura simples responde com o cartão do app', cmdMsgs().slice(n1).some(m=>m.k==='espera'));
+      const n2=cmdMsgs().length; await cmdSay('via rapida inventa'); await until(()=>!CMD.busy, 20000); await sleep(300);
+      await ok('ao vivo: tarefa que não existe na resposta não abre nada — o agente assume', activeTab!=='task:ZZ-999' && cmdMsgs().slice(n2).some(m=>m.r==='bot' && /não sei/.test(m.text||'')), cmdMsgs().slice(n2).map(m=>(m.k||m.r)+':'+String(m.text||'').slice(0,30)).join(' | '));
+      const n3=cmdMsgs().length; await cmdSay('abre a central'); await sleep(400);
+      await ok('ao vivo: navegação pelo nome da tela sai na hora, sem IA', (tabById(activeTab)||{}).kind==='flow' && cmdMsgs().slice(n3).some(m=>/^Abri Central/.test(m.text||'')), 'aba='+activeTab);
+      openTab('comando'); await sleep(400);
+      /* prints: o foco marcando a tarefa e a pílula da voz fora da conversa */
+      { const el=alvo?cmdVivoElTarefa(alvo.id):null, pf=cmdMostra(el, 'Abrindo '+(alvo?(alvo.code||alvo.ref):'a tarefa'), 2500); await sleep(350); await R('SHOT vivo-1-foco'); await pf; await sleep(300);
+        CMD.spoken=cmdMsgs().length; CMDV.on=true; CMDV.live=true; CMDH.ouvindo='abre a tarefa do carrinho'; cmdTela('entregas'); await sleep(500); /* a Central também é a conversa: a pílula só aparece fora dela */ cmdVivoPill(); const pill=document.getElementById('cmdVivoPill');
+        await ok('ao vivo: fora da conversa a voz continua ligada e a pílula mostra quem está com a palavra', !!pill && !pill.hidden && CMDV.on && /OUVINDO/.test(pill.textContent), pill?pill.textContent.slice(0,80):'sem pílula');
+        await R('SHOT vivo-2-pilula'); await sleep(600);
+        CMDV.on=false; CMDV.live=false; CMDH.ouvindo=''; cmdVivoPill(); openTab('comando'); await sleep(300); } }
+    /* arquivos do computador (11/12): o agente lista a pasta pessoal e é barrado em pasta oculta */
+    { const l1=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'pasta_do_computador', alvo:'~' } }), l2=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'pasta_do_computador', alvo:'~/.ssh' } }), l3=await cmdAgFerramenta({ tool:'ver', args:{ o_que:'arquivo_do_computador', alvo:'Downloads/nao-existe-mesmo.xls' } });
+      await ok('arquivos do computador: lista a pasta pessoal, recusa pasta oculta e diz quando o arquivo não existe', /^(Em “~”|Nada em “~”)/.test(l1) && /Não consegui listar: .*ocult/.test(l2) && /Não consegui trazer o arquivo: não achei/.test(l3), [l1,l2,l3].map(x=>String(x).slice(0,70)).join(' | ')); }
     /* lembrete com material colado (09/12, uso real): a pendência fica curta, o material vai inteiro e dá pra ler depois */
     const sqlD='CREATE TABLE logs.app_log ( id bigint, created_at timestamptz ) PARTITION BY RANGE (created_at);';
     const rd1=await cmdAgFerramenta({ tool:'agir', args:{ acao:'anotar_pendencia', texto:'Criar o schema de auditoria', detalhe:'alinhado com o Rafael: '+sqlD } });

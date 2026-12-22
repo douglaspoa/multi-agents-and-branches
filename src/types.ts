@@ -28,6 +28,10 @@ export interface AgentRole {
   name: string; // nome do agente (ex.: "Íris")
   engine: string; // "mock" | "claude"
   model?: string;
+  /** "auto" = o modelo veio da escolha automática por etapa (src/model-choice.ts); ausente = a pessoa/o padrão. */
+  modelBy?: "auto";
+  /** por que o automático escolheu este modelo (frase de gente, aparece na tarefa) */
+  modelWhy?: string;
   persona?: string; // instrução de perfil injetada no system prompt
 }
 
@@ -244,6 +248,10 @@ export interface TaskSpec {
   /** Revisão: agentes chamados como ETAPA EXTRA ("Chamar outro agente…") — o que cada um mudou vai pra Revisão e pro PR. */
   extraStages?: import("./revisao-alteracao.ts").ExtraStage[];
   /** F5 · P14: a política da organização (Empresa) que valia quando a tarefa nasceu — em frases, vai pro Relatório do PR. */
+  /** o modelo que a IA do terminal relatou de fato (id real) — alimenta a medição por modelo */
+  ranModel?: string;
+  /** medição por modelo: a prova passou na 1ª rodada de construção? (gravado uma vez por tarefa) */
+  medGate?: "ok" | "falhou";
   orgPolicy?: { rules: string[]; tetoMaxUsd?: number; portao?: boolean; guard?: { secretsBlock?: boolean; codeHighBlock?: boolean }; testMode?: import("./test-plan.ts").TestMode } | null;
   /** Frente 2: o último resultado da guarda de segurança no diff (src/guard.ts) — a Revisão mostra os achados. */
   guard?: import("./guard.ts").GuardResult | null;

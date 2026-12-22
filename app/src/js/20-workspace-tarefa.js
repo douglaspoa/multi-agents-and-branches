@@ -598,7 +598,7 @@ function fwMoreItems(t){
 // que grava via set_task_model). Rascunho não tem (nunca teve o item "modelo" — a IA dele é escolhida no formulário).
 function fwModelPill(t){
   if(!t || t.status==='draft') return null;
-  return { id:'fwModel', label:aiRunLabel(t.engine, t.model), title:CHAT_MODEL_TIP, onPick:(b)=>openModelMenu(t.id, b) };
+  return { id:'fwModel', label:(typeof modRotulo==='function')?modRotulo(t):aiRunLabel(t.engine, t.model), title:((typeof modDica==='function' && modDica(t))||CHAT_MODEL_TIP), onPick:(b)=>openModelMenu(t.id, b) };
 }
 function fwOpenMore(t, anchor){
   const old=$id('fwMorePop'); if(old){ old.remove(); return; }
@@ -939,6 +939,7 @@ function renderWorkspace(){
   const whyBand = `<div class="fwwhy${fwWhyOpen?' open':''}"><svg viewBox="0 0 16 16" fill="none" stroke="var(--accent)" stroke-width="1.3" stroke-linejoin="round"><path d="M7 2.6l1 2.6 2.6 1-2.6 1L7 9.8 6 7.2 3.4 6.2 6 5.2z"/></svg><div class="fwwhyb"><div class="fwwhyh"><span class="fwwhyl">${fwPath&&w!==undefined?'O que foi feito neste arquivo e por quê':'Objetivo da tarefa'}</span><span style="flex:1"></span>${fwPath&&w&&w.md?`<button class="fwwhyre" id="fwWhyRedo" title="gerar de novo">↻</button>`:''}<button class="fwwhytg" id="fwWhyTg">${fwWhyOpen?'▴ menos':'▾ mais'}</button></div><div class="fwwhyt">${whyInner}</div></div></div>`;
   if(keepEditor){ /* editor aberto: fica como está (texto, cursor, rolagem) */ }
   else if(fwMode==='entrega'){ fwRenderEntrega(t, main); }
+  else if(fwMode==='artefatos' && typeof fwRenderArtefatos==='function'){ fwRenderArtefatos(t, main); }
   else if(fwMode==='pr'){ fwRenderPrPage(t, main); }
   else if(fwMode==='previa'){ if(typeof mrOn==='function' && mrOn()) mrRender(t, main); else fwRenderPrevia(t, main); } // 77: Prévia com Mira no modo etapas // 57-navegador: só repinta o que mudou (o iframe não é recriado pelo tick)
   else if(fwMode==='revisao' && typeof rvViewOf==='function' && rvViewOf(t.id)==='provas') apRenderTask(t, main); // 80-aprovar: o painel de provas (o mesmo da fila)
@@ -975,7 +976,7 @@ function renderWorkspace(){
   }
   if(fwMode==='revisao' && typeof gdMount==='function') gdMount(t, main); // Frente 2: bloco "Guarda" no topo da Revisão
   if(!keepEditor){ main.dataset.mk=mk; fwPutScroll(main, mainMem); }
-  if(keepEditor||fwMode==='pr'||fwMode==='revisao'||fwMode==='entrega'||fwMode==='previa'||(fwMode==='codigo'&&typeof cxOn==='function'&&cxOn())){ /* wiring próprio nas funções de página (ou editor intacto) */ }
+  if(keepEditor||fwMode==='pr'||fwMode==='revisao'||fwMode==='entrega'||fwMode==='artefatos'||fwMode==='previa'||(fwMode==='codigo'&&typeof cxOn==='function'&&cxOn())){ /* wiring próprio nas funções de página (ou editor intacto) */ }
   else if(fwEditing){
     const ta=$id('fwText'), gut=$id('fwGutter');
     if(ta){ ta.value=fwContent; const sg=()=>{ const n=ta.value.split('\n').length||1; let s=''; for(let i=1;i<=n;i++) s+=i+'\n'; gut.textContent=s; }; sg(); ta.addEventListener('input',sg); ta.addEventListener('scroll',()=>gut.scrollTop=ta.scrollTop); ta.addEventListener('keydown',e=>{ if(e.key==='Tab'){ e.preventDefault(); const s=ta.selectionStart; ta.value=ta.value.slice(0,s)+'  '+ta.value.slice(ta.selectionEnd); ta.selectionStart=ta.selectionEnd=s+2; sg(); } }); try{ ta.setSelectionRange(0,0); }catch(_){ } ta.focus({preventScroll:true}); requestAnimationFrame(()=>{ ta.scrollTop=0; ta.scrollLeft=0; gut.scrollTop=0; }); } // abre no TOPO: o caret ia pro fim e o focus rolava o texto todo

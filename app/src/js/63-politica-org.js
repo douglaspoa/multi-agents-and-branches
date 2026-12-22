@@ -161,7 +161,8 @@ async function orgPolGet(force){
   try{
     // rede presa (VPN, portal cativo) não segura a criação da tarefa: 3 s e vale a última lida
     const rows=await Promise.race([sbGet('orgs?select=policy&id=eq.'+org.id), new Promise((_,rej)=>setTimeout(()=>rej(new Error('sem resposta da nuvem')), 3000))]);
-    const p=orgAgentPolicy(((rows&&rows[0])||{}).policy||{});
+    const raw=((rows&&rows[0])||{}).policy||{}; const p=orgAgentPolicy(raw);
+    if(typeof modEspelhaOrg==='function') modEspelhaOrg(raw); // a regra que desliga a troca de modelo vale neste computador (o motor lê a cada turno)
     Object.assign(ORGP, { pol:p, at:Date.now(), key:org.id }); try{ lsSet(lk, JSON.stringify(p)); }catch(_){ }
     return p;
   }catch(_){ const c=cached(); if(c) Object.assign(ORGP, { pol:c, at:Date.now(), key:org.id }); return c; }
@@ -242,10 +243,11 @@ function orgRulesFlat(pol, tpl){
   const p=Object.assign({ minRequirements:1, proofRequired:true, testsRequired:true, docRequired:false, costWarn:25 }, pol||{});
   const a=orgAgentPolicy(p);
   return { minRequirements:+p.minRequirements||1, proofRequired:!!p.proofRequired, testsRequired:!!p.testsRequired, docRequired:!!p.docRequired, costWarn:+p.costWarn||0,
-    tetoMaxUsd:a.tetoMaxUsd, portao:a.portao, revisor:a.revisor, revisorDiferente:a.revisorDiferente, aprovaAprendizado:a.aprovaAprendizado, tpl:String(tpl||'') };
+    tetoMaxUsd:a.tetoMaxUsd, portao:a.portao, revisor:a.revisor, revisorDiferente:a.revisorDiferente, aprovaAprendizado:a.aprovaAprendizado,
+    modeloAuto:p.modeloAuto!==false, tpl:String(tpl||'') }; // modeloAuto: troca automática de modelo por etapa (89-zy-modelo-etapa) — só `false` desliga
 }
 function orgRulesPatch(f){
-  return { minRequirements:f.minRequirements, proofRequired:f.proofRequired, testsRequired:f.testsRequired, docRequired:f.docRequired, costWarn:f.costWarn,
+  return { minRequirements:f.minRequirements, proofRequired:f.proofRequired, testsRequired:f.testsRequired, docRequired:f.docRequired, costWarn:f.costWarn, modeloAuto:f.modeloAuto!==false,
     agentes:orgAgentPolicy({ portao:f.portao, revisor:f.revisor, revisorDiferente:f.revisorDiferente, tetoMaxUsd:f.tetoMaxUsd, aprovaAprendizado:f.aprovaAprendizado }) };
 }
 // corpo do PATCH a partir da política RELIDA agora (edição concorrente não se perde). withVersion=false só quando o
@@ -291,6 +293,8 @@ async function orgRulesRender(host, d){
     +ck('proofRequired','Prova real (prints ou vídeo)','Cada requisito com prova antes de entregar.')+ck('testsRequired','Testes comprovando')+ck('docRequired','Documento de arquitetura')
     +ck('portao','Toda tarefa passa pela revisão antes do PR','nenhum PR abre sozinho; a prova é obrigatória')
     +ck('revisor','Toda equipe tem um revisor')+ck('revisorDiferente','O revisor roda em outra IA ou outro modelo','diferente de quem constrói')
+    +`</div><h3 class="ajh3">Modelos de IA</h3><div class="ajrows">`
+    +ck('modeloAuto','Trocar de modelo sozinho por etapa','Cada etapa usa o modelo que está rendendo mais naquele trabalho. Desmarcado, ninguém da organização tem troca automática: vale o modelo escolhido na tarefa.')
     +`</div><h3 class="ajh3">Custo</h3><div class="ajrows">`
     +ajRow('Aviso de custo da organização', '', `<span class="ajmoney"><i>US$</i><input class="in" type="number" min="0" step="1" data-orgr="costWarn" value="${escA(String(f.costWarn))}"${dis}></span>`)
     +ajRow('Teto máximo por tarefa', 'Ninguém libera acima disso. Vazio = sem máximo.', `<span class="ajmoney"><i>US$</i><input class="in" type="text" inputmode="decimal" data-orgr="tetoMaxUsd" value="${f.tetoMaxUsd!=null?escA(String(f.tetoMaxUsd)):''}" placeholder="sem máximo"${dis} aria-describedby="orgrTetoErr"></span>`, 'orgrTetoErr')
@@ -324,7 +328,7 @@ async function orgRulesRender(host, d){
       catch(e){ if(!orgRulesHistFatal(e)) throw e; body=orgRulesSaveBody(fresh, ORGR.draft, me, Date.now(), false); await orgWrite('/rest/v1/orgs?id=eq.'+org.id, 'PATCH', body); noHist=true; }
       if(typeof AJ!=='undefined' && AJ.sec!=='regras'){ ORGR.saving=false; ORGR.saved=null; return; }
       ORGR.saved=body.policy; ORGR.tpl=body.spec_template||''; ORGR.draft=orgRulesFlat(body.policy, ORGR.tpl); ORGR.noHist=noHist; ORGR.saving=false;
-      if(typeof orgDefCache!=='undefined'){ orgDefCache=null; orgDefAt=0; } ORGP.at=0; orgPolGet(true).catch(()=>{});
+      if(typeof orgDefCache!=='undefined'){ orgDefCache=null; orgDefAt=0; } ORGP.at=0; if(typeof modEspelhaOrg==='function') modEspelhaOrg(body.policy); orgPolGet(true).catch(()=>{});
       orgRulesRender(host, d); if(typeof ajSaved==='function') ajSaved(noHist?'salvo ✓':'versão '+ajPolicyVersion(body.policy)+' salva ✓');
     }catch(e){ ORGR.saving=false; sync(); // o rascunho fica: é só tentar de novo
       if(errEl){ errEl.textContent=((typeof cloudErrMsg==='function')?cloudErrMsg(e,'Não consegui salvar as regras'):String(e&&e.message||e))+' — suas mudanças continuam aqui; tente de novo.'; errEl.hidden=false; } }
