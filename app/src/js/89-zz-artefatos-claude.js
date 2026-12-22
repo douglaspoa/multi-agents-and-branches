@@ -29,8 +29,8 @@ function artMs(v){ const n=typeof v==='number'?v:Date.parse(v||''); return n>0?(
 function artJunta(){
   const por=new Map();
   for(const l of arguments) for(const a of (l||[])){ const url=artNorm(a&&a.url); if(!url) continue; const ja=por.get(url);
-    if(!ja) por.set(url, { url, id:url.split('/').pop(), title:String(a.title||''), taskId:a.taskId||'', agent:a.agent||'', ts:artMs(a.ts), onde:a.onde||'' });
-    else { if(!ja.title && a.title) ja.title=String(a.title); if(!ja.taskId && a.taskId) ja.taskId=a.taskId; ja.ts=Math.max(ja.ts, artMs(a.ts)); } }
+    if(!ja) por.set(url, { url, id:url.split('/').pop(), title:String(a.title||''), taskId:a.taskId||'', agent:a.agent||'', ts:artMs(a.ts), onde:a.onde||'', resumo:!!a.resumo });
+    else { if(!ja.title && a.title) ja.title=String(a.title); if(!ja.taskId && a.taskId) ja.taskId=a.taskId; if(a.resumo) ja.resumo=true; ja.ts=Math.max(ja.ts, artMs(a.ts)); } }
   return Array.from(por.values()).sort((a,b)=>b.ts-a.ts);
 }
 /** nome que a pessoa lê: o do link → o que a página disse ao abrir → "Artefato" + começo do id. */
@@ -70,14 +70,16 @@ const ART_RESUMO='como-foi-feito.md';
 function artTipoArq(nome){ const n=String(nome||'').toLowerCase(); return /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/.test(n)?'imagem':/\.(mp4|mov|webm|m4v)$/.test(n)?'vídeo':/\.pdf$/.test(n)?'PDF':/\.html?$/.test(n)?'página':/\.json$/.test(n)?'dados':'documento'; }
 /** a etapa "Artefatos" da tarefa. o: { claude:[{url,nome,quando}], arquivos:[nome], encerrada, rodando } */
 function artTarefaHtml(o){
-  const E=artE, cl=o.claude||[], arqs=(o.arquivos||[]).filter(n=>n && n!=='requirements.json'), tem=arqs.includes(ART_RESUMO), outros=arqs.filter(n=>n!==ART_RESUMO);
-  const resumo=tem
+  const E=artE, todos=o.claude||[], pub=todos.find(a=>a.resumo)||null, cl=todos.filter(a=>a!==pub), arqs=(o.arquivos||[]).filter(n=>n && n!=='requirements.json'), tem=arqs.includes(ART_RESUMO), outros=arqs.filter(n=>n!==ART_RESUMO);
+  const resumo=pub
+    ?`<div class="artcard on"><span class="cmdeye">Resumo padrão · publicado no Claude</span><b>Como foi feita</b><span class="artrow-s">Que problema resolve, o que foi feito, como, onde mexeu e como ver funcionando.</span><span class="artcard-as"><button type="button" class="btn sm primary" data-artabrir="${E(pub.url)}">Abrir</button>${tem?`<button type="button" class="btn sm quiet" data-artarq="${E(ART_RESUMO)}">ver o texto</button>`:''}<button type="button" class="btn sm quiet" data-artcopia="${E(pub.url)}">copiar link</button></span></div>`
+    :tem
     ?`<button type="button" class="artcard on" data-artarq="${E(ART_RESUMO)}"><span class="cmdeye">Resumo padrão</span><b>Como foi feita</b><span class="artrow-s">Que problema resolve, o que foi feito, como, onde mexeu e como ver funcionando.</span><span class="artcard-a">Abrir</span></button>`
     :`<div class="artcard"><span class="cmdeye">Resumo padrão</span><b>Como foi feita</b><span class="artrow-s">${o.rodando?'O agente escreve este resumo ao terminar o trabalho.':o.encerrada?'Esta tarefa terminou antes de o resumo padrão existir, por isso não tem um.':'Ainda não foi escrito. O agente escreve este resumo ao terminar o trabalho.'}</span></div>`;
   const sec=(tit, n, corpo)=>`<section class="artsec"><div class="artsec-h"><h2>${tit}${n?` <small>${n}</small>`:''}</h2></div>${corpo}</section>`;
   return `<div class="artpg arttask" data-arttela="1"><header class="arth"><div><h1>Artefatos desta tarefa</h1><p>O resumo de como ela foi feita, as páginas que o agente publicou no Claude e os arquivos que ela entregou. Tudo abre aqui dentro.</p></div></header>`
     +sec('Como foi feita', 0, resumo)
-    +sec('Publicados no Claude', cl.length, cl.length?`<ul class="artlist">${cl.map(a=>artLinhaHtml({ url:a.url, nome:a.nome, de:'Artefato do Claude', quando:a.quando, taskId:'' })).join('')}</ul>`:`<p class="artnota">Nenhum artefato do Claude citado na conversa desta tarefa. Peça um ao agente ("publique isso como artefato") e ele aparece aqui.</p>`)
+    +sec('Publicados no Claude', cl.length, cl.length?`<ul class="artlist">${cl.map(a=>artLinhaHtml({ url:a.url, nome:a.nome, de:'Artefato do Claude', quando:a.quando, taskId:'' })).join('')}</ul>`:`<p class="artnota">Esta tarefa ainda não publicou nenhuma página no Claude. Peça ao agente ("publique isso como artefato") e ela aparece aqui.</p>`)
     +sec('Arquivos entregues', outros.length, outros.length?`<ul class="artlist">${outros.map(n=>`<li class="artrow"><button type="button" class="artrow-m" data-artarq="${E(n)}" title="abrir aqui no Starfork"><b>${E(n)}</b><span class="artrow-s">${E(artTipoArq(n))}</span></button><span class="artrow-a"><button type="button" class="btn sm primary" data-artarq="${E(n)}">Abrir</button></span></li>`).join('')}</ul>`:`<p class="artnota">Nenhum outro arquivo entregue ainda (provas, documentos, vídeos).</p>`)
     +`</div>`;
 }

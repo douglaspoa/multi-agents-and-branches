@@ -80,7 +80,7 @@ test('artefatos: ligado no app — aba, lateral, Central, Comando e o login guar
 test('artefatos da tarefa: resumo padrão, publicados no Claude e arquivos — cada um com o seu vazio', () => {
   const v = K.artTarefaHtml({ claude: [], arquivos: ['requirements.json'], rodando: true });
   assert.match(v, /Artefatos desta tarefa/); assert.match(v, /O agente escreve este resumo ao terminar/);
-  assert.match(v, /Nenhum artefato do Claude citado/); assert.match(v, /Nenhum outro arquivo entregue/);
+  assert.match(v, /ainda não publicou nenhuma página no Claude/); assert.match(v, /Nenhum outro arquivo entregue/);
   assert.doesNotMatch(v, /data-artarq/, 'requirements.json não é artefato pra abrir');
   assert.match(K.artTarefaHtml({ claude: [], arquivos: [], encerrada: true }), /terminou antes de o resumo padrão existir/);
   const h = K.artTarefaHtml({ claude: [{ url: U('abcdef123'), nome: 'Estudo <x>', quando: 'há 2 h' }], arquivos: [K.ART_RESUMO, 'proof.png', 'video "1".mp4'] });
@@ -97,4 +97,22 @@ test('artefato padrão: todo agente que executa recebe a regra; planejador e rev
   assert.match(rs, /role === "planner" \|\| kind === "review"\) return ""/);
   for (const e of ['claude', 'codex', 'dsh']) assert.match(readFileSync(new URL('../../src/engine/' + e + '.ts', import.meta.url), 'utf8'), /resumoRule\(input\.role, input\.spec\.kind\)/, e);
   assert.match(read('js/77-tarefa-etapas.js'), /k:'artefatos', n:'Artefatos'/); assert.match(read('js/20-workspace-tarefa.js'), /fwRenderArtefatos\(t, main\)/);
+});
+
+test('tarefa: o resumo publicado no Claude abre a página e sai da lista dos outros', () => {
+  const U = (id) => 'https://claude.ai/artifact/' + id;
+  const j = K.artJunta([{ url: U('Resumo000001'), title: '', taskId: 't1', ts: 5, resumo: true }, { url: U('Respostas0002'), title: 'Respostas', taskId: 't1', ts: 9 }], [{ url: U('Respostas0002'), resumo: false }]);
+  assert.deepEqual(j.map((a) => [a.id, a.resumo]), [['Respostas0002', false], ['Resumo000001', true]]);
+  const h = K.artTarefaHtml({ claude: j.map((a) => Object.assign({ nome: a.title || 'Resumo' }, a)), arquivos: [K.ART_RESUMO, 'proof.md'] });
+  assert.match(h, /Resumo padrão · publicado no Claude/);
+  assert.match(h, /class="btn sm primary" data-artabrir="https:\/\/claude\.ai\/artifact\/Resumo000001"/);
+  assert.match(h, /data-artarq="como-foi-feito\.md">ver o texto/);
+  assert.match(h, /Publicados no Claude <small>1<\/small>/, 'o resumo não conta duas vezes');
+  const s = K.artTarefaHtml({ claude: [], arquivos: [] });
+  assert.match(s, /ainda não publicou nenhuma página no Claude/);
+  const rs = readFileSync(new URL('../../src/resumo-padrao.ts', import.meta.url), 'utf8');
+  const rust = readFileSync(new URL('../src-tauri/src/artefatos_claude.rs', import.meta.url), 'utf8');
+  const marca = /RESUMO_MARCA = "([^"]+)"/.exec(rs)[1];
+  assert.ok(rust.includes('MARCA_RESUMO: &str = "' + marca.toLowerCase() + '"'), 'o app procura a mesma marca que o agente escreve');
+  assert.match(rs, /PUBLIQUE NO CLAUDE/);
 });

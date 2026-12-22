@@ -2425,6 +2425,28 @@ fn artefatos_claude_listar(state: State<AppState>) -> Result<Vec<serde_json::Val
         }
         if out.len() >= 300 { break; }
     }
+    // No terminal a fala do agente não passa pelo banco: o link está no histórico do Claude Code e nos arquivos da tarefa
+    let tarefas = conn
+        .prepare("SELECT id,worktree FROM task ORDER BY created_at DESC LIMIT 200")
+        .and_then(|mut st| st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).and_then(|it| it.collect::<Result<Vec<_>, _>>()))
+        .unwrap_or_default();
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from) {
+        for (task_id, worktree) in tarefas {
+            if worktree.trim().is_empty() { continue; }
+            for f in artefatos_claude::da_tarefa(Path::new(&worktree), &home) {
+                match pos.get(&f.achado.url) {
+                    Some(&i) => {
+                        if !f.achado.titulo.is_empty() { out[i]["title"] = serde_json::json!(f.achado.titulo); }
+                        if f.resumo { out[i]["resumo"] = serde_json::json!(true); }
+                        if out[i]["taskId"].as_str().map_or(true, |t| t.is_empty()) { out[i]["taskId"] = serde_json::json!(task_id); }
+                    }
+                    None => { pos.insert(f.achado.url.clone(), out.len()); out.push(serde_json::json!({ "url": f.achado.url, "id": f.achado.id, "title": f.achado.titulo, "taskId": task_id, "agent": "", "ts": f.ts_ms, "resumo": f.resumo })); }
+                }
+            }
+        }
+    }
+    out.sort_by_key(|a| std::cmp::Reverse(a["ts"].as_i64().unwrap_or(0)));
+    out.truncate(300);
     Ok(out)
 }
 
