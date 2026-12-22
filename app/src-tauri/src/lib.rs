@@ -33,6 +33,7 @@ mod media_proto;
 mod navegador;
 mod navexterno;
 mod artefatos_claude;
+mod modelos;
 mod memoria;
 mod quem;
 mod estilo;
@@ -2860,6 +2861,8 @@ fn set_task_model(state: State<AppState>, task_id: String, model: String) -> Res
     let set_model = |v: &mut serde_json::Value| {
         if let Some(o) = v.as_object_mut() {
             if m.is_empty() { o.remove("model"); } else { o.insert("model".into(), serde_json::Value::String(m.clone())); }
+            // escolha da PESSOA: sai a marca do automático (src/model-choice.ts) — vazio devolve a etapa pro automático
+            o.remove("modelBy"); o.remove("modelWhy");
         }
     };
     let mut roles: serde_json::Value = serde_json::from_str(&roles_json).unwrap_or(serde_json::Value::Array(vec![]));
@@ -4919,6 +4922,8 @@ pub fn run() {
             agent_restore_persona,
             agent_stats::agent_stats,
             agent_stats::agent_card,
+            modelos::modelos_estado,
+            modelos::modelos_pesquisar,
             curador::curator_state,
             curador::curator_inputs,
             curador::curator_archived,
